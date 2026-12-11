@@ -239,6 +239,7 @@ class PlaybackControllerManager(
     private fun TrackEntity.toMediaItem(): MediaItem {
         val artworkUri = when {
             !artworkFilePath.isNullOrBlank() -> Uri.parse("file://$artworkFilePath")
+            !artworkUrl.isNullOrBlank() -> Uri.parse(artworkUrl)
             !artworkResName.isNullOrBlank() -> {
                 val resId = context.resources.getIdentifier(artworkResName, "drawable", context.packageName)
                 if (resId != 0) {

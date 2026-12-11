@@ -54,6 +54,14 @@ fun AlbumArtwork(
                     modifier = Modifier.fillMaxSize()
                 )
             }
+            !track?.artworkUrl.isNullOrBlank() -> {
+                AsyncImage(
+                    model = track!!.artworkUrl,
+                    contentDescription = "Обложка трека ${track.title}",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
             resId != 0 -> {
                 Image(
                     painter = painterResource(id = resId),

@@ -36,6 +36,8 @@ import androidx.compose.material.icons.automirrored.outlined.QueueMusic
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.LibraryMusic
+import androidx.compose.material.icons.outlined.Public
+import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material3.HorizontalDivider
@@ -78,6 +80,7 @@ import com.example.ui.screens.BatchMetadataEditorScreen
 import com.example.ui.screens.EqualizerScreen
 import com.example.ui.screens.LibraryScreen
 import com.example.ui.screens.NowPlayingScreen
+import com.example.ui.screens.OnlineScreen
 import com.example.ui.screens.PlaylistsScreen
 import com.example.ui.screens.SingleMetadataEditorScreen
 import com.example.ui.theme.HairlineSubtle
@@ -110,6 +113,7 @@ fun SonoraApp(viewModel: PlayerViewModel = viewModel()) {
     val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val lyricsState by viewModel.lyricsState.collectAsStateWithLifecycle()
+    val onlineState by viewModel.onlineState.collectAsStateWithLifecycle()
 
     var currentTab by rememberSaveable { mutableStateOf(MainTab.LIBRARY) }
     var isNowPlayingOpen by rememberSaveable { mutableStateOf(false) }
@@ -226,6 +230,32 @@ fun SonoraApp(viewModel: PlayerViewModel = viewModel()) {
                                 onClearSelection = viewModel::clearSelectionMode,
                                 onOpenBatchEditorClick = { isBatchEditorOpen = true },
                                 onDeleteSelectedClick = viewModel::deleteSelectedTracks
+                            )
+                        }
+
+                        MainTab.ONLINE -> {
+                            val favoriteStreamUris = remember(uiState.allTracks) {
+                                uiState.allTracks.filter { it.isOnline && it.isFavorite }.map { it.uriString }.toSet()
+                            }
+                            OnlineScreen(
+                                state = onlineState,
+                                currentStreamUri = currentTrack?.uriString,
+                                isPlaying = uiState.playback.isPlaying,
+                                favoriteStreamUris = favoriteStreamUris,
+                                bottomContentPadding = innerPadding,
+                                onOpened = viewModel::ensureOnlineLoaded,
+                                onQueryChange = viewModel::setOnlineQuery,
+                                onSubmitSearch = viewModel::submitOnlineSearch,
+                                onSelectRequest = viewModel::loadOnline,
+                                onLoadMore = viewModel::loadMoreOnline,
+                                onTrackClick = { track ->
+                                    ensureNotificationPermissionOnce()
+                                    viewModel.playOnline(track)
+                                },
+                                onToggleFavorite = viewModel::toggleOnlineFavorite,
+                                onAddToPlaylist = { track ->
+                                    viewModel.saveOnlineTrack(track) { saved -> trackForPlaylistDialog = saved }
+                                }
                             )
                         }
 
@@ -499,6 +529,7 @@ fun SonoraApp(viewModel: PlayerViewModel = viewModel()) {
 private fun TabIcon(tab: MainTab, selected: Boolean) {
     val icon = when (tab) {
         MainTab.LIBRARY -> if (selected) Icons.Rounded.LibraryMusic else Icons.Outlined.LibraryMusic
+        MainTab.ONLINE -> if (selected) Icons.Rounded.Public else Icons.Outlined.Public
         MainTab.PLAYLISTS -> if (selected) Icons.AutoMirrored.Rounded.QueueMusic else Icons.AutoMirrored.Outlined.QueueMusic
         MainTab.EQUALIZER -> if (selected) Icons.Rounded.GraphicEq else Icons.Outlined.GraphicEq
     }
@@ -510,6 +541,7 @@ private fun TabIcon(tab: MainTab, selected: Boolean) {
 
 private fun tabLabel(tab: MainTab): String = when (tab) {
     MainTab.LIBRARY -> "Медиатека"
+    MainTab.ONLINE -> "Онлайн"
     MainTab.PLAYLISTS -> "Плейлисты"
     MainTab.EQUALIZER -> "Звук"
 }

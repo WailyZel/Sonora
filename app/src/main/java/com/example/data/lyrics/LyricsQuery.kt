@@ -14,7 +14,7 @@ data class LyricsQuery(
             "неизвестный исполнитель", "unknown", "unknown artist", "<unknown>", "various artists"
         )
         private val placeholderAlbums = setOf(
-            "неизвестный альбом", "unknown album", "локальная коллекция", "<unknown>"
+            "неизвестный альбом", "unknown album", "локальная коллекция", "сингл", "<unknown>"
         )
         private val noiseInBrackets = Regex(
             """\s*[(\[][^)\]]*(official|video|audio|lyrics|lyric|remaster|hq|hd|visualizer|клип|премьера)[^)\]]*[)\]]""",
