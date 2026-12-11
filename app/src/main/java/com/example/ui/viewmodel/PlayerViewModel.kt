@@ -14,6 +14,8 @@ import com.example.data.local.DspSettings
 import com.example.data.local.PlaylistWithTracks
 import com.example.data.local.TrackEntity
 import com.example.data.local.WatchedFolderEntity
+import com.example.data.lyrics.Lyrics
+import com.example.data.lyrics.LyricsResult
 import com.example.data.repository.BatchMetadataEdit
 import com.example.playback.PlaybackControllerManager
 import com.example.playback.PlaybackSnapshot
@@ -63,11 +65,25 @@ data class PlayerUiState(
     val statusBanner: String? = null
 )
 
+sealed interface LyricsUiState {
+    data object Idle : LyricsUiState
+    data object Loading : LyricsUiState
+    data class Loaded(val trackId: Long, val lyrics: Lyrics) : LyricsUiState
+    data class NotFound(val trackId: Long) : LyricsUiState
+    data class Failed(val trackId: Long, val message: String) : LyricsUiState
+}
+
 class PlayerViewModel(application: Application) : AndroidViewModel(application) {
 
     private val container = SonoraAppContainer.get(application)
     private val repository = container.musicRepository
     private val dspManager = container.dspAudioEffectsManager
+    private val lyricsRepository = container.lyricsRepository
+
+    private val _lyricsState = MutableStateFlow<LyricsUiState>(LyricsUiState.Idle)
+    val lyricsState: StateFlow<LyricsUiState> = _lyricsState
+    private var lyricsJob: Job? = null
+    private var lyricsTrackId: Long? = null
 
     private val _searchQuery = MutableStateFlow("")
     private val _selectedFilter = MutableStateFlow(LibraryFilter.ALL)
@@ -289,6 +305,21 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             }
         }
         playbackController.togglePlayPause()
+    }
+
+    /** Loads lyrics for [track] unless they are already loaded or loading. */
+    fun loadLyrics(track: TrackEntity, forceRefresh: Boolean = false) {
+        if (!forceRefresh && lyricsTrackId == track.id && _lyricsState.value !is LyricsUiState.Failed) return
+        lyricsTrackId = track.id
+        lyricsJob?.cancel()
+        _lyricsState.value = LyricsUiState.Loading
+        lyricsJob = viewModelScope.launch {
+            _lyricsState.value = when (val result = lyricsRepository.getLyrics(track, forceRefresh)) {
+                is LyricsResult.Found -> LyricsUiState.Loaded(track.id, result.lyrics)
+                LyricsResult.NotFound -> LyricsUiState.NotFound(track.id)
+                is LyricsResult.Error -> LyricsUiState.Failed(track.id, result.message)
+            }
+        }
     }
 
     fun seekTo(positionMs: Long) {

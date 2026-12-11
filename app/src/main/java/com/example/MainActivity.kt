@@ -109,6 +109,7 @@ class MainActivity : ComponentActivity() {
 fun SonoraApp(viewModel: PlayerViewModel = viewModel()) {
     val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val lyricsState by viewModel.lyricsState.collectAsStateWithLifecycle()
 
     var currentTab by rememberSaveable { mutableStateOf(MainTab.LIBRARY) }
     var isNowPlayingOpen by rememberSaveable { mutableStateOf(false) }
@@ -418,7 +419,10 @@ fun SonoraApp(viewModel: PlayerViewModel = viewModel()) {
                 onPlayQueueTrack = { track ->
                     ensureNotificationPermissionOnce()
                     viewModel.playTrack(track, uiState.activeQueue)
-                }
+                },
+                lyricsState = lyricsState,
+                onLoadLyrics = viewModel::loadLyrics,
+                onSeekToMs = viewModel::seekTo
             )
         }
 

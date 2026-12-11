@@ -35,6 +35,7 @@ import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Repeat
@@ -51,6 +52,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -66,6 +68,7 @@ import androidx.compose.ui.unit.dp
 import com.example.data.local.TrackEntity
 import com.example.ui.components.AlbumArtwork
 import com.example.ui.components.LiveSpectrumVisualizer
+import com.example.ui.components.LyricsPanel
 import com.example.ui.components.WaveformScrubber
 import com.example.ui.components.formatDuration
 import com.example.ui.components.formatSampleRate
@@ -78,6 +81,7 @@ import com.example.ui.theme.SignalAccent
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
+import com.example.ui.viewmodel.LyricsUiState
 import com.example.ui.viewmodel.PlayerUiState
 
 @Composable
@@ -95,6 +99,9 @@ fun NowPlayingScreen(
     onAddToPlaylist: (TrackEntity) -> Unit,
     onOpenEqualizer: () -> Unit,
     onPlayQueueTrack: (TrackEntity) -> Unit,
+    lyricsState: LyricsUiState,
+    onLoadLyrics: (track: TrackEntity, forceRefresh: Boolean) -> Unit,
+    onSeekToMs: (Long) -> Unit,
     modifier: Modifier = Modifier
 ) {
     BackHandler(onBack = onClose)
@@ -103,6 +110,11 @@ fun NowPlayingScreen(
     val ambient by animateColorAsState(targetValue = uiState.ambientTint, label = "np_ambient")
     var showSpectrum by remember { mutableStateOf(false) }
     var showQueue by remember { mutableStateOf(false) }
+    var showLyrics by remember { mutableStateOf(false) }
+
+    LaunchedEffect(track.id, showLyrics) {
+        if (showLyrics) onLoadLyrics(track, false)
+    }
 
     val durationMs = uiState.playback.durationMs.takeIf { it > 0L } ?: track.durationMs
     val progress = if (durationMs > 0L) {
@@ -195,7 +207,26 @@ fun NowPlayingScreen(
                     }
 
                     IconButton(
-                        onClick = { showSpectrum = !showSpectrum },
+                        onClick = {
+                            showLyrics = !showLyrics
+                            if (showLyrics) showSpectrum = false
+                        },
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("now_playing_lyrics_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Lyrics,
+                            contentDescription = if (showLyrics) "Скрыть текст песни" else "Показать текст песни",
+                            tint = if (showLyrics) SignalAccent else TextSecondary
+                        )
+                    }
+
+                    IconButton(
+                        onClick = {
+                            showSpectrum = !showSpectrum
+                            if (showSpectrum) showLyrics = false
+                        },
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
                             .testTag(if (showSpectrum) "mode_cover_chip" else "mode_spectrum_chip")
@@ -231,7 +262,24 @@ fun NowPlayingScreen(
                     .aspectRatio(1f),
                 contentAlignment = Alignment.Center
             ) {
-                if (!showSpectrum) {
+                if (showLyrics) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(0.8.dp, HairlineBorder),
+                        color = ObsidianSurface,
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        LyricsPanel(
+                            state = lyricsState,
+                            positionMs = uiState.playback.positionMs,
+                            onSeek = onSeekToMs,
+                            onRetry = { onLoadLyrics(track, true) },
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = 18.dp)
+                        )
+                    }
+                } else if (!showSpectrum) {
                     Surface(
                         shape = RoundedCornerShape(12.dp),
                         shadowElevation = 28.dp,
