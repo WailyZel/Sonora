@@ -1,0 +1,20 @@
+<resources>
+    <string name="app_name">Sonora</string>
+    <string name="nav_library">Медиатека</string>
+    <string name="nav_playlists">Плейлисты</string>
+    <string name="nav_equalizer">Звук</string>
+    <string name="action_import_audio">Добавить музыку</string>
+    <string name="action_shuffle_all">Перемешать</string>
+    <string name="action_play_all">Слушать</string>
+    <string name="search_placeholder">Поиск треков, исполнителей…</string>
+    <string name="filter_all">Все</string>
+    <string name="filter_favorites">Избранное</string>
+    <string name="filter_recent">Недавние</string>
+    <string name="filter_device">С устройства</string>
+    <string name="eq_title">Акустическая студия</string>
+    <string name="eq_subtitle">5-полосный DSP и пространственный звук</string>
+    <string name="empty_library_title">Медиатека пуста</string>
+    <string name="empty_library_desc">Добавьте MP3, FLAC, WAV или M4A треки из памяти телефона.</string>
+    <string name="empty_favorites_title">Пока нет избранных треков</string>
+    <string name="empty_favorites_desc">Нажмите на сердце у любого трека, чтобы сохранить его сюда.</string>
+</resources>

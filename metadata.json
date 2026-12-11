@@ -1,0 +1,6 @@
+{
+  "name": "Sonora",
+  "description": "Премиальный Hi-Fi музыкальный плеер с 5-полосным эквалайзером, волновым скраббером и поддержкой аудиофайлов устройства.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
