@@ -29,7 +29,17 @@ data class TrackEntity(
     val year: String = "",
     val trackNumber: String = "",
     val comment: String = "",
-    val folderTreeUri: String? = null
+    val folderTreeUri: String? = null,
+    /** Cover image URL for online tracks. */
+    val artworkUrl: String? = null,
+    /** True for tracks streamed from an online catalog (Jamendo). */
+    val isOnline: Boolean = false,
+    /** Track id in the online catalog, e.g. Jamendo track id. */
+    val remoteId: String? = null,
+    /** Direct download URL, empty when the artist does not allow downloads. */
+    val downloadUrl: String = "",
+    /** Creative Commons license URL of an online track. */
+    val licenseUrl: String = ""
 ) {
     fun waveformAmplitudes(): List<Float> {
         if (waveformCsv.isBlank()) {

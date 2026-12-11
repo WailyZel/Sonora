@@ -14,6 +14,10 @@ import com.example.data.local.DspSettings
 import com.example.data.local.PlaylistWithTracks
 import com.example.data.local.TrackEntity
 import com.example.data.local.WatchedFolderEntity
+import com.example.data.lyrics.Lyrics
+import com.example.data.lyrics.LyricsResult
+import com.example.data.online.OnlineCatalogRequest
+import com.example.data.online.OnlineTrack
 import com.example.data.repository.BatchMetadataEdit
 import com.example.playback.PlaybackControllerManager
 import com.example.playback.PlaybackSnapshot
@@ -33,11 +37,13 @@ enum class LibraryFilter(val label: String) {
     ALL("Все"),
     FAVORITES("Избранное"),
     RECENT("Недавние"),
-    DEVICE("С устройства")
+    DEVICE("С устройства"),
+    ONLINE("Онлайн")
 }
 
 enum class MainTab {
     LIBRARY,
+    ONLINE,
     PLAYLISTS,
     EQUALIZER
 }
@@ -63,11 +69,43 @@ data class PlayerUiState(
     val statusBanner: String? = null
 )
 
+data class OnlineUiState(
+    val isConfigured: Boolean = true,
+    val query: String = "",
+    val request: OnlineCatalogRequest = OnlineCatalogRequest.Popular,
+    val tracks: List<OnlineTrack> = emptyList(),
+    val isLoading: Boolean = false,
+    val isLoadingMore: Boolean = false,
+    val canLoadMore: Boolean = false,
+    val error: String? = null
+)
+
+sealed interface LyricsUiState {
+    data object Idle : LyricsUiState
+    data object Loading : LyricsUiState
+    data class Loaded(val trackId: Long, val lyrics: Lyrics) : LyricsUiState
+    data class NotFound(val trackId: Long) : LyricsUiState
+    data class Failed(val trackId: Long, val message: String) : LyricsUiState
+}
+
+private const val JAMENDO_PAGE = com.example.data.online.JamendoApi.PAGE_SIZE
+
 class PlayerViewModel(application: Application) : AndroidViewModel(application) {
 
     private val container = SonoraAppContainer.get(application)
     private val repository = container.musicRepository
     private val dspManager = container.dspAudioEffectsManager
+    private val lyricsRepository = container.lyricsRepository
+    private val jamendoApi = container.jamendoApi
+
+    private val _onlineState = MutableStateFlow(OnlineUiState(isConfigured = jamendoApi.isConfigured))
+    val onlineState: StateFlow<OnlineUiState> = _onlineState
+    private var onlineJob: Job? = null
+
+    private val _lyricsState = MutableStateFlow<LyricsUiState>(LyricsUiState.Idle)
+    val lyricsState: StateFlow<LyricsUiState> = _lyricsState
+    private var lyricsJob: Job? = null
+    private var lyricsTrackId: Long? = null
 
     private val _searchQuery = MutableStateFlow("")
     private val _selectedFilter = MutableStateFlow(LibraryFilter.ALL)
@@ -108,10 +146,12 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         _selectedFilter
     ) { all, favorites, recent, query, filter ->
         val base = when (filter) {
-            LibraryFilter.ALL -> all
+            // Online tracks join "Все" once the user favorites them.
+            LibraryFilter.ALL -> all.filter { !it.isOnline || it.isFavorite }
             LibraryFilter.FAVORITES -> favorites
             LibraryFilter.RECENT -> recent
             LibraryFilter.DEVICE -> all.filter { it.isDeviceTrack }
+            LibraryFilter.ONLINE -> all.filter { it.isOnline && (it.isFavorite || it.lastPlayedAt > 0) }
         }
         val filtered = if (query.isBlank()) {
             base
@@ -289,6 +329,110 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             }
         }
         playbackController.togglePlayPause()
+    }
+
+    // region Online catalog (Jamendo)
+
+    fun setOnlineQuery(query: String) {
+        _onlineState.update { it.copy(query = query) }
+    }
+
+    fun submitOnlineSearch() {
+        val query = _onlineState.value.query.trim()
+        loadOnline(if (query.isBlank()) OnlineCatalogRequest.Popular else OnlineCatalogRequest.Search(query))
+    }
+
+    fun loadOnline(request: OnlineCatalogRequest) {
+        if (!jamendoApi.isConfigured) return
+        onlineJob?.cancel()
+        _onlineState.update {
+            it.copy(request = request, tracks = emptyList(), isLoading = true, error = null, canLoadMore = false)
+        }
+        onlineJob = viewModelScope.launch {
+            runCatching { jamendoApi.tracks(request, offset = 0) }
+                .onSuccess { page ->
+                    _onlineState.update {
+                        it.copy(tracks = page, isLoading = false, canLoadMore = page.size >= JAMENDO_PAGE)
+                    }
+                }
+                .onFailure { e ->
+                    if (e is kotlinx.coroutines.CancellationException) throw e
+                    _onlineState.update { it.copy(isLoading = false, error = onlineErrorMessage(e)) }
+                }
+        }
+    }
+
+    /** Loads the first page once, when the online tab is opened for the first time. */
+    fun ensureOnlineLoaded() {
+        val state = _onlineState.value
+        if (state.tracks.isEmpty() && !state.isLoading && state.error == null) loadOnline(state.request)
+    }
+
+    fun loadMoreOnline() {
+        val state = _onlineState.value
+        if (state.isLoading || state.isLoadingMore || !state.canLoadMore) return
+        _onlineState.update { it.copy(isLoadingMore = true) }
+        onlineJob = viewModelScope.launch {
+            runCatching { jamendoApi.tracks(state.request, offset = state.tracks.size) }
+                .onSuccess { page ->
+                    _onlineState.update {
+                        val merged = (it.tracks + page).distinctBy { t -> t.remoteId }
+                        it.copy(tracks = merged, isLoadingMore = false, canLoadMore = page.size >= JAMENDO_PAGE)
+                    }
+                }
+                .onFailure { e ->
+                    if (e is kotlinx.coroutines.CancellationException) throw e
+                    _onlineState.update { it.copy(isLoadingMore = false, error = onlineErrorMessage(e)) }
+                }
+        }
+    }
+
+    /** Plays [track] with the rest of the current online list as the queue. */
+    fun playOnline(track: OnlineTrack) {
+        val list = _onlineState.value.tracks.ifEmpty { listOf(track) }
+        viewModelScope.launch {
+            val saved = repository.saveOnlineTracks(list.map { it.toEntity() })
+            val target = saved.find { it.remoteId == track.remoteId } ?: return@launch
+            playTrack(target, saved)
+        }
+    }
+
+    fun toggleOnlineFavorite(track: OnlineTrack) {
+        viewModelScope.launch {
+            val saved = repository.saveOnlineTracks(listOf(track.toEntity())).firstOrNull() ?: return@launch
+            repository.toggleFavorite(saved)
+            _statusBanner.value = if (saved.isFavorite) "Убрано из избранного" else "Добавлено в избранное"
+        }
+    }
+
+    /** Saves [track] to the library and hands the saved entity to [onSaved], e.g. to open the playlist dialog. */
+    fun saveOnlineTrack(track: OnlineTrack, onSaved: (TrackEntity) -> Unit) {
+        viewModelScope.launch {
+            repository.saveOnlineTracks(listOf(track.toEntity())).firstOrNull()?.let(onSaved)
+        }
+    }
+
+    private fun onlineErrorMessage(e: Throwable): String = when (e) {
+        is java.net.UnknownHostException, is java.net.SocketTimeoutException, is java.net.ConnectException ->
+            "Нет подключения к интернету"
+        else -> "Не удалось загрузить музыку: ${e.message ?: "ошибка"}"
+    }
+
+    // endregion
+
+    /** Loads lyrics for [track] unless they are already loaded or loading. */
+    fun loadLyrics(track: TrackEntity, forceRefresh: Boolean = false) {
+        if (!forceRefresh && lyricsTrackId == track.id && _lyricsState.value !is LyricsUiState.Failed) return
+        lyricsTrackId = track.id
+        lyricsJob?.cancel()
+        _lyricsState.value = LyricsUiState.Loading
+        lyricsJob = viewModelScope.launch {
+            _lyricsState.value = when (val result = lyricsRepository.getLyrics(track, forceRefresh)) {
+                is LyricsResult.Found -> LyricsUiState.Loaded(track.id, result.lyrics)
+                LyricsResult.NotFound -> LyricsUiState.NotFound(track.id)
+                is LyricsResult.Error -> LyricsUiState.Failed(track.id, result.message)
+            }
+        }
     }
 
     fun seekTo(positionMs: Long) {

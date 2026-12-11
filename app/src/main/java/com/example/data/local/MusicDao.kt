@@ -26,6 +26,9 @@ interface MusicDao {
     @Query("SELECT * FROM tracks WHERE uriString = :uri LIMIT 1")
     suspend fun getTrackByUri(uri: String): TrackEntity?
 
+    @Query("SELECT * FROM tracks WHERE uriString IN (:uris)")
+    suspend fun getTracksByUris(uris: List<String>): List<TrackEntity>
+
     @Query("SELECT * FROM tracks WHERE folderTreeUri = :treeUri")
     suspend fun getTracksByFolderUri(treeUri: String): List<TrackEntity>
 

@@ -212,6 +212,19 @@ class MusicRepository(
         return MetadataSaveResult(updatedTracks, id3Written)
     }
 
+    /**
+     * Saves online tracks to the library (hidden from "Все" until they are favorited or played)
+     * and returns them with database ids, in the same order. Already saved tracks are reused.
+     */
+    suspend fun saveOnlineTracks(tracks: List<TrackEntity>): List<TrackEntity> {
+        if (tracks.isEmpty()) return emptyList()
+        val existing = musicDao.getTracksByUris(tracks.map { it.uriString }).associateBy { it.uriString }
+        val missing = tracks.filter { it.uriString !in existing }.distinctBy { it.uriString }
+        if (missing.isNotEmpty()) musicDao.insertTracks(missing)
+        val saved = musicDao.getTracksByUris(tracks.map { it.uriString }).associateBy { it.uriString }
+        return tracks.mapNotNull { saved[it.uriString] }
+    }
+
     suspend fun toggleFavorite(track: TrackEntity) {
         musicDao.setFavorite(track.id, !track.isFavorite)
     }

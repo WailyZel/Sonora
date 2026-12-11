@@ -4,6 +4,8 @@ import android.content.Context
 import com.example.audio.DspAudioEffectsManager
 import com.example.data.local.EqPreferencesStore
 import com.example.data.local.SonoraDatabase
+import com.example.data.lyrics.LyricsRepository
+import com.example.data.online.JamendoApi
 import com.example.data.repository.MusicRepository
 
 class SonoraAppContainer private constructor(context: Context) {
@@ -18,6 +20,10 @@ class SonoraAppContainer private constructor(context: Context) {
     )
 
     val dspAudioEffectsManager = DspAudioEffectsManager()
+
+    val lyricsRepository = LyricsRepository(appContext)
+
+    val jamendoApi = JamendoApi(BuildConfig.JAMENDO_CLIENT_ID)
 
     companion object {
         @Volatile
