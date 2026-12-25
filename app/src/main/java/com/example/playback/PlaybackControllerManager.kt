@@ -2,10 +2,8 @@ package com.example.playback
 
 import android.content.ComponentName
 import android.content.Context
-import android.net.Uri
 import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaItem
-import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
@@ -120,7 +118,7 @@ class PlaybackControllerManager(
         }
 
         val safeIndex = startIndex.coerceIn(0, tracks.lastIndex)
-        val mediaItems = tracks.map { track -> track.toMediaItem() }
+        val mediaItems = tracks.map { track -> track.toMediaItem(context) }
         controller.setMediaItems(mediaItems, safeIndex, 0L)
         controller.prepare()
         if (autoPlay) {
@@ -154,23 +152,11 @@ class PlaybackControllerManager(
     }
 
     fun seekToNext() {
-        val controller = mediaController ?: return
-        if (controller.hasNextMediaItem()) {
-            controller.seekToNextMediaItem()
-        } else if (controller.mediaItemCount > 0) {
-            controller.seekTo(0, 0L)
-        }
+        mediaController?.skipToNext()
     }
 
     fun seekToPrevious() {
-        val controller = mediaController ?: return
-        if (controller.currentPosition > 3000L) {
-            controller.seekTo(0L)
-        } else if (controller.hasPreviousMediaItem()) {
-            controller.seekToPreviousMediaItem()
-        } else if (controller.mediaItemCount > 0) {
-            controller.seekTo(controller.mediaItemCount - 1, 0L)
-        }
+        mediaController?.skipToPrevious()
     }
 
     fun setShuffleEnabled(enabled: Boolean) {
@@ -179,11 +165,7 @@ class PlaybackControllerManager(
     }
 
     fun setRepeatMode(appRepeatMode: Int) {
-        val exoMode = when (appRepeatMode) {
-            1 -> Player.REPEAT_MODE_ALL
-            2 -> Player.REPEAT_MODE_ONE
-            else -> Player.REPEAT_MODE_OFF
-        }
+        val exoMode = exoRepeatMode(appRepeatMode)
         mediaController?.repeatMode = exoMode
         _snapshot.update { it.copy(repeatMode = exoMode) }
     }
@@ -234,31 +216,5 @@ class PlaybackControllerManager(
     private fun stopProgressPolling() {
         progressJob?.cancel()
         progressJob = null
-    }
-
-    private fun TrackEntity.toMediaItem(): MediaItem {
-        val artworkUri = when {
-            !artworkFilePath.isNullOrBlank() -> Uri.parse("file://$artworkFilePath")
-            !artworkResName.isNullOrBlank() -> {
-                val resId = context.resources.getIdentifier(artworkResName, "drawable", context.packageName)
-                if (resId != 0) {
-                    Uri.parse("android.resource://${context.packageName}/$resId")
-                } else null
-            }
-            else -> null
-        }
-
-        val metadata = MediaMetadata.Builder()
-            .setTitle(title)
-            .setArtist(artist)
-            .setAlbumTitle(album)
-            .apply { artworkUri?.let { setArtworkUri(it) } }
-            .build()
-
-        return MediaItem.Builder()
-            .setMediaId(uriString)
-            .setUri(Uri.parse(uriString))
-            .setMediaMetadata(metadata)
-            .build()
     }
 }

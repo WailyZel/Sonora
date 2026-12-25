@@ -1,43 +1,39 @@
 package com.example.ui.components
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SkipNext
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.local.TrackEntity
+import com.example.ui.theme.GraphiteElevated
 import com.example.ui.theme.HairlineBorder
-import com.example.ui.theme.HairlineSubtle
-import com.example.ui.theme.ObsidianSurface
-import com.example.ui.theme.OledBlack
 import com.example.ui.theme.SignalAccent
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
+import kotlin.math.roundToInt
 
+private const val PROGRESS_DOTS = 56
+
+/** Floating player card with a line of dots that shows the position in the track. */
 @Composable
 fun MiniPlayerBar(
     track: TrackEntity,
@@ -48,91 +44,79 @@ fun MiniPlayerBar(
     onNext: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Column(
+    Surface(
+        onClick = onExpand,
+        shape = RoundedCornerShape(20.dp),
+        color = GraphiteElevated,
         modifier = modifier
             .fillMaxWidth()
-            .background(ObsidianSurface)
             .testTag("mini_player_bar")
-            .clickable(onClick = onExpand)
     ) {
-        // Precision top progress hairline
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(2.dp)
-                .background(HairlineSubtle)
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth(progress.coerceIn(0f, 1f))
-                    .height(2.dp)
-                    .background(SignalAccent)
-            )
-        }
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            AlbumArtwork(
-                track = track,
-                shape = RoundedCornerShape(6.dp),
-                modifier = Modifier.size(44.dp)
-            )
-
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
+        Column(modifier = Modifier.padding(start = 10.dp, end = 10.dp, top = 10.dp, bottom = 8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text(
-                    text = track.title,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = TextPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                AlbumArtwork(
+                    track = track,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.size(48.dp)
                 )
-                Text(
-                    text = "${track.artist} · ${track.formatLabel}",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = TextSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
 
-            IconButton(
-                onClick = onTogglePlayPause,
-                modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .clip(CircleShape)
-                    .background(TextPrimary)
-                    .size(40.dp)
-                    .testTag("mini_play_pause_button")
-            ) {
-                Icon(
-                    imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = track.title,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = track.artist,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                CircleIconButton(
+                    icon = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                     contentDescription = if (isPlaying) "Пауза" else "Воспроизвести",
-                    tint = OledBlack
+                    onClick = onTogglePlayPause,
+                    selected = true,
+                    modifier = Modifier.testTag("mini_play_pause_button")
+                )
+                CircleIconButton(
+                    icon = Icons.Rounded.SkipNext,
+                    contentDescription = "Следующий трек",
+                    onClick = onNext,
+                    container = HairlineBorder,
+                    modifier = Modifier.testTag("mini_next_button")
                 )
             }
 
-            IconButton(
-                onClick = onNext,
+            Canvas(
                 modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .testTag("mini_next_button")
+                    .fillMaxWidth()
+                    .padding(top = 10.dp)
+                    .height(4.dp)
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.SkipNext,
-                    contentDescription = "Следующий трек",
-                    tint = TextPrimary
-                )
+                val step = size.width / PROGRESS_DOTS
+                val head = (progress.coerceIn(0f, 1f) * (PROGRESS_DOTS - 1)).roundToInt()
+                for (i in 0 until PROGRESS_DOTS) {
+                    drawCircle(
+                        color = when {
+                            i == head -> SignalAccent
+                            i < head -> TextPrimary
+                            else -> HairlineBorder
+                        },
+                        radius = if (i == head) size.height / 2f else size.height * 0.34f,
+                        center = Offset((i + 0.5f) * step, size.height / 2f)
+                    )
+                }
             }
         }
-
-        HorizontalDivider(thickness = 0.5.dp, color = HairlineBorder)
     }
 }

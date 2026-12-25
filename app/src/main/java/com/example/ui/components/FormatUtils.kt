@@ -27,3 +27,20 @@ fun formatSampleRate(hz: Int): String {
         "$hz Hz"
     }
 }
+
+/** "1 трек", "2 трека", "5 треков". */
+fun pluralTracks(count: Int): String {
+    val word = when {
+        count % 100 in 11..14 -> "треков"
+        count % 10 == 1 -> "трек"
+        count % 10 in 2..4 -> "трека"
+        else -> "треков"
+    }
+    return "$count $word"
+}
+
+/** Length of a collection: "48 мин" or "3 ч 05 мин". */
+fun formatTotalDuration(ms: Long): String {
+    val minutes = ms.coerceAtLeast(0L) / 60_000L
+    return if (minutes < 60) "$minutes мин" else String.format(Locale.US, "%d ч %02d мин", minutes / 60, minutes % 60)
+}

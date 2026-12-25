@@ -1,8 +1,8 @@
 package com.example
 
 import android.Manifest
-import android.content.pm.PackageManager
 import android.graphics.Color as AndroidColor
+import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -13,40 +13,30 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.QueueMusic
-import androidx.compose.material.icons.automirrored.rounded.QueueMusic
-import androidx.compose.material.icons.outlined.GraphicEq
-import androidx.compose.material.icons.outlined.LibraryMusic
-import androidx.compose.material.icons.rounded.GraphicEq
-import androidx.compose.material.icons.rounded.LibraryMusic
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
-import androidx.compose.material3.NavigationRail
-import androidx.compose.material3.NavigationRailItem
-import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -60,9 +50,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
@@ -73,6 +66,7 @@ import com.example.data.local.TrackEntity
 import com.example.ui.components.AddToPlaylistDialog
 import com.example.ui.components.CreatePlaylistDialog
 import com.example.ui.components.MiniPlayerBar
+import com.example.ui.components.NothingSnackbar
 import com.example.ui.components.WatchedFoldersDialog
 import com.example.ui.screens.BatchMetadataEditorScreen
 import com.example.ui.screens.EqualizerScreen
@@ -80,15 +74,13 @@ import com.example.ui.screens.LibraryScreen
 import com.example.ui.screens.NowPlayingScreen
 import com.example.ui.screens.PlaylistsScreen
 import com.example.ui.screens.SingleMetadataEditorScreen
-import com.example.ui.theme.HairlineSubtle
-import com.example.ui.theme.ObsidianSurface
 import com.example.ui.theme.OledBlack
-import com.example.ui.theme.SignalAccent
 import com.example.ui.theme.SonoraTheme
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
 import com.example.ui.viewmodel.MainTab
 import com.example.ui.viewmodel.PlayerViewModel
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -183,21 +175,52 @@ fun SonoraApp(viewModel: PlayerViewModel = viewModel()) {
         (uiState.playback.positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
     } else 0f
 
-    BoxWithConstraints(
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .background(OledBlack)
     ) {
-        val useNavigationRail = maxWidth >= 600.dp
-
-        val mainContent: @Composable (PaddingValues) -> Unit = { innerPadding ->
-            Box(
+        Scaffold(
+            containerColor = OledBlack,
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            bottomBar = {
+                // Lists scroll under the floating player and fade out behind it.
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(Brush.verticalGradient(listOf(Color.Transparent, OledBlack)))
+                        .navigationBarsPadding(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (currentTrack != null) {
+                        MiniPlayerBar(
+                            track = currentTrack,
+                            isPlaying = uiState.playback.isPlaying,
+                            progress = progress,
+                            onExpand = { isNowPlayingOpen = true },
+                            onTogglePlayPause = {
+                                ensureNotificationPermissionOnce()
+                                viewModel.togglePlayPause()
+                            },
+                            onNext = viewModel::nextTrack,
+                            modifier = Modifier
+                                .widthIn(max = 560.dp)
+                                .padding(horizontal = 10.dp, vertical = 10.dp)
+                        )
+                    }
+                }
+            }
+        ) { innerPadding ->
+            Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .statusBarsPadding(),
-                contentAlignment = Alignment.TopCenter
+                    .windowInsetsPadding(
+                        WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
+                    ),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Box(modifier = Modifier.widthIn(max = 840.dp)) {
+                Column(modifier = Modifier.widthIn(max = 840.dp)) {
+                    SonoraTabs(currentTab = currentTab, onSelect = { currentTab = it })
                     when (currentTab) {
                         MainTab.LIBRARY -> {
                             LibraryScreen(
@@ -268,125 +291,6 @@ fun SonoraApp(viewModel: PlayerViewModel = viewModel()) {
             }
         }
 
-        if (useNavigationRail) {
-            Row(modifier = Modifier.fillMaxSize()) {
-                NavigationRail(
-                    containerColor = ObsidianSurface,
-                    contentColor = TextPrimary,
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .statusBarsPadding()
-                ) {
-                    MainTab.entries.forEach { tab ->
-                        val selected = currentTab == tab
-                        NavigationRailItem(
-                            selected = selected,
-                            onClick = { currentTab = tab },
-                            icon = { TabIcon(tab = tab, selected = selected) },
-                            label = { Text(tabLabel(tab)) },
-                            colors = NavigationRailItemDefaults.colors(
-                                selectedIconColor = SignalAccent,
-                                selectedTextColor = TextPrimary,
-                                indicatorColor = Color.Transparent,
-                                unselectedIconColor = TextMuted,
-                                unselectedTextColor = TextMuted
-                            ),
-                            modifier = Modifier.testTag("nav_tab_${tab.name.lowercase()}")
-                        )
-                    }
-                }
-
-                Box(
-                    modifier = Modifier
-                        .width(0.5.dp)
-                        .fillMaxHeight()
-                        .background(HairlineSubtle)
-                )
-
-                Scaffold(
-                    containerColor = OledBlack,
-                    snackbarHost = { SnackbarHost(snackbarHostState) },
-                    bottomBar = {
-                        if (currentTrack != null) {
-                            MiniPlayerBar(
-                                track = currentTrack,
-                                isPlaying = uiState.playback.isPlaying,
-                                progress = progress,
-                                onExpand = { isNowPlayingOpen = true },
-                                onTogglePlayPause = {
-                                    ensureNotificationPermissionOnce()
-                                    viewModel.togglePlayPause()
-                                },
-                                onNext = viewModel::nextTrack
-                            )
-                        }
-                    }
-                ) { innerPadding ->
-                    mainContent(innerPadding)
-                }
-            }
-        } else {
-            Scaffold(
-                containerColor = OledBlack,
-                contentWindowInsets = WindowInsets(0, 0, 0, 0),
-                snackbarHost = { SnackbarHost(snackbarHostState) },
-                bottomBar = {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(ObsidianSurface)
-                    ) {
-                        if (currentTrack != null) {
-                            MiniPlayerBar(
-                                track = currentTrack,
-                                isPlaying = uiState.playback.isPlaying,
-                                progress = progress,
-                                onExpand = { isNowPlayingOpen = true },
-                                onTogglePlayPause = {
-                                    ensureNotificationPermissionOnce()
-                                    viewModel.togglePlayPause()
-                                },
-                                onNext = viewModel::nextTrack
-                            )
-                        } else {
-                            HorizontalDivider(thickness = 0.5.dp, color = HairlineSubtle)
-                        }
-
-                        NavigationBar(
-                            containerColor = ObsidianSurface,
-                            tonalElevation = 0.dp,
-                            windowInsets = WindowInsets.navigationBars
-                        ) {
-                            MainTab.entries.forEach { tab ->
-                                val selected = currentTab == tab
-                                NavigationBarItem(
-                                    selected = selected,
-                                    onClick = { currentTab = tab },
-                                    icon = { TabIcon(tab = tab, selected = selected) },
-                                    label = {
-                                        Text(
-                                            text = tabLabel(tab),
-                                            style = MaterialTheme.typography.labelSmall
-                                        )
-                                    },
-                                    colors = NavigationBarItemDefaults.colors(
-                                        selectedIconColor = SignalAccent,
-                                        selectedTextColor = TextPrimary,
-                                        indicatorColor = Color.Transparent,
-                                        unselectedIconColor = TextMuted,
-                                        unselectedTextColor = TextMuted
-                                    ),
-                                    modifier = Modifier.testTag("nav_tab_${tab.name.lowercase()}")
-                                )
-                            }
-                        }
-                    }
-                }
-            ) { innerPadding ->
-                mainContent(innerPadding)
-            }
-        }
-
         // Now Playing Full-Screen Overlay
         AnimatedVisibility(
             visible = isNowPlayingOpen && currentTrack != null,
@@ -454,6 +358,16 @@ fun SonoraApp(viewModel: PlayerViewModel = viewModel()) {
                 }
             )
         }
+
+        // Last in the box, so it is visible above the player and the editors too.
+        SnackbarHost(
+            hostState = snackbarHostState,
+            snackbar = { data -> NothingSnackbar(data) },
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .statusBarsPadding()
+                .padding(top = 8.dp)
+        )
     }
 
     if (showWatchedFoldersDialog) {
@@ -491,17 +405,34 @@ fun SonoraApp(viewModel: PlayerViewModel = viewModel()) {
     }
 }
 
+/** Section names as large serif titles at the top, instead of a bottom bar. */
 @Composable
-private fun TabIcon(tab: MainTab, selected: Boolean) {
-    val icon = when (tab) {
-        MainTab.LIBRARY -> if (selected) Icons.Rounded.LibraryMusic else Icons.Outlined.LibraryMusic
-        MainTab.PLAYLISTS -> if (selected) Icons.AutoMirrored.Rounded.QueueMusic else Icons.AutoMirrored.Outlined.QueueMusic
-        MainTab.EQUALIZER -> if (selected) Icons.Rounded.GraphicEq else Icons.Outlined.GraphicEq
+private fun SonoraTabs(currentTab: MainTab, onSelect: (MainTab) -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .selectableGroup()
+            .padding(horizontal = 8.dp, vertical = 4.dp)
+    ) {
+        MainTab.entries.forEach { tab ->
+            val selected = currentTab == tab
+            val color by animateColorAsState(
+                targetValue = if (selected) TextPrimary else TextMuted,
+                label = "tab_color"
+            )
+            Text(
+                text = tabLabel(tab),
+                style = MaterialTheme.typography.headlineSmall,
+                color = color,
+                maxLines = 1,
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .selectable(selected = selected, role = Role.Tab, onClick = { onSelect(tab) })
+                    .padding(horizontal = 9.dp, vertical = 9.dp)
+                    .testTag("nav_tab_${tab.name.lowercase()}")
+            )
+        }
     }
-    Icon(
-        imageVector = icon,
-        contentDescription = tabLabel(tab)
-    )
 }
 
 private fun tabLabel(tab: MainTab): String = when (tab) {

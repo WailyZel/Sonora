@@ -6,15 +6,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
 private val SonoraDarkColorScheme = darkColorScheme(
-    primary = SignalAccent,
-    onPrimary = Color.White,
+    primary = TextPrimary,
+    onPrimary = OledBlack,
     primaryContainer = GraphiteElevated,
     onPrimaryContainer = TextPrimary,
     secondary = TextPrimary,
     onSecondary = OledBlack,
     secondaryContainer = GraphiteCard,
     onSecondaryContainer = TextPrimary,
-    tertiary = SignalGold,
+    tertiary = TextSecondary,
     onTertiary = OledBlack,
     background = OledBlack,
     onBackground = TextPrimary,
