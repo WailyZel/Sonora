@@ -1,6 +1,5 @@
 package com.example.ui.components
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -38,11 +37,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.local.WatchedFolderEntity
 import com.example.ui.theme.GraphiteCard
-import com.example.ui.theme.HairlineBorder
 import com.example.ui.theme.HairlineSubtle
 import com.example.ui.theme.ObsidianSurface
 import com.example.ui.theme.OledBlack
@@ -67,7 +66,7 @@ fun WatchedFoldersDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = GraphiteCard,
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(28.dp),
         title = {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(
@@ -109,7 +108,7 @@ fun WatchedFoldersDialog(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(RoundedCornerShape(14.dp))
                             .background(ObsidianSurface)
                             .padding(16.dp),
                         contentAlignment = Alignment.Center
@@ -135,7 +134,7 @@ fun WatchedFoldersDialog(
                                 Icon(
                                     imageVector = Icons.Rounded.Folder,
                                     contentDescription = null,
-                                    tint = SignalAccent
+                                    tint = TextPrimary
                                 )
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
@@ -146,7 +145,7 @@ fun WatchedFoldersDialog(
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
-                                        text = "${folder.trackCount} треков · ${formatSyncTime(folder.lastSyncedAt)}",
+                                        text = "${pluralTracks(folder.trackCount)} · ${formatSyncTime(folder.lastSyncedAt)}",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = TextSecondary
                                     )
@@ -175,7 +174,7 @@ fun WatchedFoldersDialog(
                 ) {
                     Button(
                         onClick = onPickFolder,
-                        shape = RoundedCornerShape(8.dp),
+                        shape = CircleShape,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = TextPrimary,
                             contentColor = OledBlack
@@ -197,8 +196,8 @@ fun WatchedFoldersDialog(
                         OutlinedButton(
                             onClick = onSyncNow,
                             enabled = !isSyncing,
-                            shape = RoundedCornerShape(8.dp),
-                            border = BorderStroke(0.8.dp, HairlineBorder),
+                            shape = CircleShape,
+                            border = null,
                             colors = ButtonDefaults.outlinedButtonColors(contentColor = TextPrimary),
                             modifier = Modifier.testTag("sync_folders_now_button")
                         ) {
@@ -212,7 +211,7 @@ fun WatchedFoldersDialog(
                                 Icon(
                                     imageVector = Icons.Rounded.Sync,
                                     contentDescription = "Синхронизировать",
-                                    tint = SignalAccent,
+                                    tint = TextPrimary,
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
@@ -223,7 +222,7 @@ fun WatchedFoldersDialog(
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text("Готово", color = SignalAccent)
+                Text("Готово", color = TextPrimary)
             }
         }
     )

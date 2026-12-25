@@ -7,8 +7,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
@@ -18,10 +20,9 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -30,14 +31,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.dp
 import com.example.data.local.PlaylistWithTracks
 import com.example.data.local.TrackEntity
 import com.example.ui.theme.GraphiteCard
-import com.example.ui.theme.HairlineBorder
 import com.example.ui.theme.HairlineSubtle
 import com.example.ui.theme.OledBlack
-import com.example.ui.theme.SignalAccent
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 
@@ -52,7 +52,7 @@ fun CreatePlaylistDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = GraphiteCard,
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(28.dp),
         title = {
             Text(
                 text = "Новый плейлист",
@@ -62,34 +62,24 @@ fun CreatePlaylistDialog(
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedTextField(
+                TextField(
                     value = name,
                     onValueChange = { name = it },
                     label = { Text("Название") },
                     singleLine = true,
-                    shape = RoundedCornerShape(8.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = SignalAccent,
-                        unfocusedBorderColor = HairlineBorder,
-                        focusedTextColor = TextPrimary,
-                        unfocusedTextColor = TextPrimary
-                    ),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = nothingTextFieldColors(),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("playlist_name_input")
                 )
-                OutlinedTextField(
+                TextField(
                     value = description,
                     onValueChange = { description = it },
                     label = { Text("Описание (необязательно)") },
                     maxLines = 2,
-                    shape = RoundedCornerShape(8.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = SignalAccent,
-                        unfocusedBorderColor = HairlineBorder,
-                        focusedTextColor = TextPrimary,
-                        unfocusedTextColor = TextPrimary
-                    ),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = nothingTextFieldColors(),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("playlist_description_input")
@@ -105,7 +95,7 @@ fun CreatePlaylistDialog(
                     }
                 },
                 enabled = name.isNotBlank(),
-                shape = RoundedCornerShape(8.dp),
+                shape = CircleShape,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = TextPrimary,
                     contentColor = OledBlack
@@ -134,7 +124,7 @@ fun AddToPlaylistDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = GraphiteCard,
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(28.dp),
         title = {
             Text(
                 text = "Добавить в плейлист",
@@ -169,7 +159,7 @@ fun AddToPlaylistDialog(
                             Icon(
                                 imageVector = Icons.AutoMirrored.Rounded.PlaylistAdd,
                                 contentDescription = null,
-                                tint = SignalAccent
+                                tint = TextPrimary
                             )
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
@@ -178,7 +168,7 @@ fun AddToPlaylistDialog(
                                     color = TextPrimary
                                 )
                                 Text(
-                                    text = "${item.tracks.size} треков",
+                                    text = "${pluralTracks(item.tracks.size)}",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = TextSecondary
                                 )
@@ -194,7 +184,7 @@ fun AddToPlaylistDialog(
                 onDismiss()
                 onRequestCreatePlaylist()
             }) {
-                Text("Создать новый", color = SignalAccent)
+                Text("Создать новый", color = TextPrimary)
             }
         },
         dismissButton = {

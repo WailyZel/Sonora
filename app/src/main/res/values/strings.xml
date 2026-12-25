@@ -17,4 +17,8 @@
     <string name="empty_library_desc">Добавьте MP3, FLAC, WAV или M4A треки из памяти телефона.</string>
     <string name="empty_favorites_title">Пока нет избранных треков</string>
     <string name="empty_favorites_desc">Нажмите на сердце у любого трека, чтобы сохранить его сюда.</string>
+    <string name="action_add_favorite">В избранное</string>
+    <string name="action_remove_favorite">Убрать из избранного</string>
+    <string name="action_shuffle_on">Включить перемешивание</string>
+    <string name="action_shuffle_off">Выключить перемешивание</string>
 </resources>

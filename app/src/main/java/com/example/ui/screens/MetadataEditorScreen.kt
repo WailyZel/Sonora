@@ -5,7 +5,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -15,13 +15,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -33,18 +33,15 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -54,9 +51,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
@@ -64,17 +61,17 @@ import com.example.audio.Id3TagPayload
 import com.example.data.local.TrackEntity
 import com.example.data.repository.BatchMetadataEdit
 import com.example.ui.components.AlbumArtwork
+import com.example.ui.components.DotLabel
+import com.example.ui.components.nothingSwitchColors
+import com.example.ui.components.nothingTextFieldColors
 import com.example.ui.theme.GraphiteCard
-import com.example.ui.theme.GraphiteElevated
 import com.example.ui.theme.HairlineBorder
-import com.example.ui.theme.HairlineSubtle
-import com.example.ui.theme.ObsidianSurface
 import com.example.ui.theme.OledBlack
-import com.example.ui.theme.SignalAccent
 import com.example.ui.theme.SignalGreen
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
+import kotlinx.coroutines.launch
 
 @Composable
 fun SingleMetadataEditorScreen(
@@ -141,14 +138,12 @@ fun SingleMetadataEditorScreen(
                 }
 
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        text = "РЕДАКТОР ID3",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = SignalAccent
+                    DotLabel(
+                        text = "РЕДАКТОР ID3"
                     )
                     Text(
                         text = "Метаданные трека",
-                        style = MaterialTheme.typography.titleLarge,
+                        style = MaterialTheme.typography.titleMedium,
                         color = TextPrimary
                     )
                 }
@@ -171,7 +166,7 @@ fun SingleMetadataEditorScreen(
                         onClose()
                     },
                     enabled = title.isNotBlank(),
-                    shape = RoundedCornerShape(8.dp),
+                    shape = CircleShape,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = TextPrimary,
                         contentColor = OledBlack
@@ -184,17 +179,15 @@ fun SingleMetadataEditorScreen(
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("Сохранить")
+                    Text("Сохранить", maxLines = 1)
                 }
             }
-
-            HorizontalDivider(thickness = 0.5.dp, color = HairlineSubtle)
 
             Column(
                 modifier = Modifier
                     .weight(1f)
                     .verticalScroll(rememberScrollState())
-                    .padding(20.dp),
+                    .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 // Cover Art Replacement Row
@@ -206,7 +199,7 @@ fun SingleMetadataEditorScreen(
                     Box(
                         modifier = Modifier
                             .size(104.dp)
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(RoundedCornerShape(16.dp))
                             .background(GraphiteCard)
                     ) {
                         when {
@@ -221,14 +214,14 @@ fun SingleMetadataEditorScreen(
                             resetCover -> {
                                 AlbumArtwork(
                                     track = track.copy(artworkFilePath = null),
-                                    shape = RoundedCornerShape(10.dp),
+                                    shape = RoundedCornerShape(16.dp),
                                     modifier = Modifier.fillMaxSize()
                                 )
                             }
                             else -> {
                                 AlbumArtwork(
                                     track = track,
-                                    shape = RoundedCornerShape(10.dp),
+                                    shape = RoundedCornerShape(16.dp),
                                     modifier = Modifier.fillMaxSize()
                                 )
                             }
@@ -245,8 +238,8 @@ fun SingleMetadataEditorScreen(
                                     PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                                 )
                             },
-                            shape = RoundedCornerShape(8.dp),
-                            border = BorderStroke(0.8.dp, HairlineBorder),
+                            shape = CircleShape,
+                            border = null,
                             colors = ButtonDefaults.outlinedButtonColors(
                                 containerColor = GraphiteCard,
                                 contentColor = TextPrimary
@@ -258,7 +251,7 @@ fun SingleMetadataEditorScreen(
                             Icon(
                                 imageVector = Icons.Rounded.Image,
                                 contentDescription = null,
-                                tint = SignalAccent,
+                                tint = TextPrimary,
                                 modifier = Modifier.size(16.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
@@ -288,9 +281,8 @@ fun SingleMetadataEditorScreen(
 
                 // ID3 Mode Indicator
                 Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = ObsidianSurface,
-                    border = BorderStroke(0.5.dp, HairlineBorder)
+                    shape = RoundedCornerShape(14.dp),
+                    color = GraphiteCard
                 ) {
                     Row(
                         modifier = Modifier
@@ -357,7 +349,7 @@ fun SingleMetadataEditorScreen(
                     Id3TextField(
                         value = trackNumber,
                         onValueChange = { trackNumber = it },
-                        label = "Трек № (TRCK)",
+                        label = "№ (TRCK)",
                         tag = "editor_track_number_input",
                         modifier = Modifier.weight(0.7f)
                     )
@@ -444,14 +436,12 @@ fun BatchMetadataEditorScreen(
                 }
 
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        text = "МАССОВЫЙ РЕДАКТОР",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = SignalAccent
+                    DotLabel(
+                        text = "МАССОВЫЙ РЕДАКТОР"
                     )
                     Text(
                         text = "Выбрано треков: ${tracks.size}",
-                        style = MaterialTheme.typography.titleLarge,
+                        style = MaterialTheme.typography.titleMedium,
                         color = TextPrimary
                     )
                 }
@@ -477,7 +467,7 @@ fun BatchMetadataEditorScreen(
                         onClose()
                     },
                     enabled = hasAnyChange,
-                    shape = RoundedCornerShape(8.dp),
+                    shape = CircleShape,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = TextPrimary,
                         contentColor = OledBlack
@@ -490,20 +480,17 @@ fun BatchMetadataEditorScreen(
                 }
             }
 
-            HorizontalDivider(thickness = 0.5.dp, color = HairlineSubtle)
-
             Column(
                 modifier = Modifier
                     .weight(1f)
                     .verticalScroll(rememberScrollState())
-                    .padding(20.dp),
+                    .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 // Selected tracks summary strip
                 Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = ObsidianSurface,
-                    border = BorderStroke(0.5.dp, HairlineBorder)
+                    shape = RoundedCornerShape(14.dp),
+                    color = GraphiteCard
                 ) {
                     Column(
                         modifier = Modifier
@@ -535,7 +522,7 @@ fun BatchMetadataEditorScreen(
                     Box(
                         modifier = Modifier
                             .size(72.dp)
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(RoundedCornerShape(14.dp))
                             .background(GraphiteCard),
                         contentAlignment = Alignment.Center
                     ) {
@@ -563,8 +550,8 @@ fun BatchMetadataEditorScreen(
                                     PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                                 )
                             },
-                            shape = RoundedCornerShape(8.dp),
-                            border = BorderStroke(0.8.dp, HairlineBorder),
+                            shape = CircleShape,
+                            border = null,
                             colors = ButtonDefaults.outlinedButtonColors(
                                 containerColor = GraphiteCard,
                                 contentColor = TextPrimary
@@ -581,13 +568,11 @@ fun BatchMetadataEditorScreen(
                             Text(
                                 text = "Будет применена ко всем ${tracks.size} трекам",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = SignalAccent
+                                color = TextSecondary
                             )
                         }
                     }
                 }
-
-                HorizontalDivider(thickness = 0.5.dp, color = HairlineSubtle)
 
                 BatchFieldRow(
                     checked = applyArtist,
@@ -673,13 +658,7 @@ fun BatchMetadataEditorScreen(
                     Switch(
                         checked = autoNumberTracks,
                         onCheckedChange = { autoNumberTracks = it },
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = Color.White,
-                            checkedTrackColor = SignalAccent,
-                            uncheckedThumbColor = TextSecondary,
-                            uncheckedTrackColor = GraphiteElevated,
-                            uncheckedBorderColor = HairlineBorder
-                        ),
+                        colors = nothingSwitchColors(),
                         modifier = Modifier.testTag("batch_auto_number_switch")
                     )
                 }
@@ -706,9 +685,9 @@ private fun BatchFieldRow(
             checked = checked,
             onCheckedChange = onCheckedChange,
             colors = CheckboxDefaults.colors(
-                checkedColor = SignalAccent,
+                checkedColor = TextPrimary,
                 uncheckedColor = HairlineBorder,
-                checkmarkColor = Color.White
+                checkmarkColor = OledBlack
             ),
             modifier = Modifier.testTag("${tag}_checkbox")
         )
@@ -730,22 +709,13 @@ private fun Id3TextField(
     tag: String,
     modifier: Modifier = Modifier
 ) {
-    OutlinedTextField(
+    TextField(
         value = value,
         onValueChange = onValueChange,
         label = { Text(label) },
         singleLine = true,
-        shape = RoundedCornerShape(8.dp),
-        colors = OutlinedTextFieldDefaults.colors(
-            focusedContainerColor = ObsidianSurface,
-            unfocusedContainerColor = ObsidianSurface,
-            focusedBorderColor = SignalAccent,
-            unfocusedBorderColor = HairlineBorder,
-            focusedLabelColor = SignalAccent,
-            unfocusedLabelColor = TextMuted,
-            focusedTextColor = TextPrimary,
-            unfocusedTextColor = TextPrimary
-        ),
+        shape = RoundedCornerShape(14.dp),
+        colors = nothingTextFieldColors(),
         modifier = modifier
             .fillMaxWidth()
             .testTag(tag)

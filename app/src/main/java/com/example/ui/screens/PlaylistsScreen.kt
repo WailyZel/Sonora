@@ -1,7 +1,6 @@
 package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -16,12 +15,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -31,15 +31,10 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.RemoveCircleOutline
 import androidx.compose.material.icons.rounded.Shuffle
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -48,16 +43,26 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.local.PlaylistWithTracks
 import com.example.data.local.TrackEntity
 import com.example.ui.components.AlbumArtwork
+import com.example.ui.components.CircleIconButton
+import com.example.ui.components.DotLabel
+import com.example.ui.components.NothingTile
+import com.example.ui.components.RedPillButton
+import com.example.ui.components.TileGap
 import com.example.ui.components.formatDuration
+import com.example.ui.components.formatTotalDuration
+import com.example.ui.components.groupedRowShape
+import com.example.ui.components.pluralTracks
 import com.example.ui.theme.GraphiteCard
-import com.example.ui.theme.HairlineBorder
-import com.example.ui.theme.HairlineSubtle
+import com.example.ui.theme.GraphiteElevated
 import com.example.ui.theme.OledBlack
 import com.example.ui.theme.SignalAccent
 import com.example.ui.theme.TextMuted
@@ -106,96 +111,34 @@ fun PlaylistsScreen(
             modifier = modifier
         )
     } else {
-        Column(
+        LazyVerticalGrid(
+            columns = GridCells.Adaptive(minSize = 150.dp),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = 8.dp,
+                bottom = bottomContentPadding.calculateBottomPadding() + 20.dp
+            ),
+            verticalArrangement = Arrangement.spacedBy(TileGap),
+            horizontalArrangement = Arrangement.spacedBy(TileGap),
             modifier = modifier
                 .fillMaxSize()
                 .background(OledBlack)
-                .padding(horizontal = 20.dp)
         ) {
-            Spacer(modifier = Modifier.height(14.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        text = "КОЛЛЕКЦИИ · ${playlists.size}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = TextMuted
-                    )
-                    Text(
-                        text = "Плейлисты",
-                        style = MaterialTheme.typography.displaySmall,
-                        color = TextPrimary
-                    )
-                }
-
-                OutlinedButton(
-                    onClick = onCreatePlaylistClick,
-                    shape = RoundedCornerShape(8.dp),
-                    border = BorderStroke(0.8.dp, HairlineBorder),
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        containerColor = GraphiteCard,
-                        contentColor = TextPrimary
-                    ),
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
-                    modifier = Modifier.testTag("create_playlist_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Add,
-                        contentDescription = null,
-                        tint = SignalAccent,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Новый", style = MaterialTheme.typography.labelLarge)
-                }
+            items(playlists, key = { it.playlist.id }) { item ->
+                PlaylistTile(item = item, onClick = { selectedPlaylistId = item.playlist.id })
             }
-
-            Spacer(modifier = Modifier.height(20.dp))
-
+            item(key = "create") {
+                CreatePlaylistTile(onClick = onCreatePlaylistClick)
+            }
             if (playlists.isEmpty()) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 48.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.QueueMusic,
-                        contentDescription = null,
-                        tint = TextMuted,
-                        modifier = Modifier.size(36.dp)
-                    )
+                item(key = "empty", span = { GridItemSpan(maxLineSpan) }) {
                     Text(
-                        text = "Нет плейлистов",
-                        style = MaterialTheme.typography.titleLarge,
-                        color = TextPrimary
-                    )
-                    Text(
-                        text = "Соберите треки под настроение — для дороги, работы или отдыха.",
+                        text = "Плейлистов пока нет. Соберите треки для дороги, работы или отдыха.",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = TextSecondary
+                        color = TextSecondary,
+                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 16.dp)
                     )
-                }
-            } else {
-                LazyVerticalGrid(
-                    columns = GridCells.Adaptive(minSize = 156.dp),
-                    contentPadding = PaddingValues(
-                        bottom = bottomContentPadding.calculateBottomPadding() + 20.dp
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(22.dp),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    modifier = Modifier.fillMaxSize()
-                ) {
-                    items(playlists, key = { it.playlist.id }) { item ->
-                        PlaylistGalleryTile(
-                            item = item,
-                            onClick = { selectedPlaylistId = item.playlist.id }
-                        )
-                    }
                 }
             }
         }
@@ -203,15 +146,12 @@ fun PlaylistsScreen(
 }
 
 @Composable
-private fun PlaylistGalleryTile(
-    item: PlaylistWithTracks,
-    onClick: () -> Unit
-) {
-    val totalDurationMs = item.tracks.sumOf { it.durationMs }
-    Column(
+private fun PlaylistTile(item: PlaylistWithTracks, onClick: () -> Unit) {
+    NothingTile(
+        onClick = onClick,
+        contentPadding = PaddingValues(0.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
             .testTag("playlist_card_${item.playlist.id}")
     ) {
         PlaylistMosaicCover(
@@ -219,23 +159,65 @@ private fun PlaylistGalleryTile(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(1f)
-                .clip(RoundedCornerShape(10.dp))
         )
-        Spacer(modifier = Modifier.height(10.dp))
-        Text(
-            text = item.playlist.name,
-            style = MaterialTheme.typography.titleMedium,
-            color = TextPrimary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-        Text(
-            text = "${item.tracks.size} треков · ${formatDuration(totalDurationMs)}",
-            style = MaterialTheme.typography.labelSmall,
-            color = TextSecondary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
+        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+            Text(
+                text = item.playlist.name,
+                style = MaterialTheme.typography.titleMedium,
+                color = TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = "${pluralTracks(item.tracks.size)} · ${formatTotalDuration(item.tracks.sumOf { it.durationMs })}",
+                style = MaterialTheme.typography.bodyMedium,
+                color = TextSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun CreatePlaylistTile(onClick: () -> Unit) {
+    NothingTile(
+        onClick = onClick,
+        contentPadding = PaddingValues(0.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("create_playlist_button")
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(1f),
+            contentAlignment = Alignment.Center
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(56.dp)
+                    .clip(CircleShape)
+                    .background(GraphiteElevated),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(imageVector = Icons.Rounded.Add, contentDescription = null, tint = TextPrimary)
+            }
+        }
+        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+            Text(
+                text = "Новый плейлист",
+                style = MaterialTheme.typography.titleMedium,
+                color = TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = "Создать",
+                style = MaterialTheme.typography.bodyMedium,
+                color = TextSecondary
+            )
+        }
     }
 }
 
@@ -245,7 +227,7 @@ private fun PlaylistMosaicCover(
     modifier: Modifier = Modifier
 ) {
     Box(
-        modifier = modifier.background(GraphiteCard),
+        modifier = modifier.background(GraphiteElevated),
         contentAlignment = Alignment.Center
     ) {
         when {
@@ -317,185 +299,167 @@ private fun PlaylistDetailView(
     onRemoveTrack: (TrackEntity) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val tracks = playlistWithTracks.tracks
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
             .background(OledBlack),
         contentPadding = PaddingValues(
+            start = 16.dp,
+            end = 16.dp,
             top = 8.dp,
             bottom = bottomContentPadding.calculateBottomPadding() + 16.dp
         )
     ) {
         item {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconButton(
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                CircleIconButton(
+                    icon = Icons.AutoMirrored.Rounded.ArrowBack,
+                    contentDescription = "Назад к плейлистам",
                     onClick = onBack,
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .testTag("playlist_back_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                        contentDescription = "Назад к плейлистам",
-                        tint = TextPrimary
-                    )
-                }
-
-                IconButton(
+                    modifier = Modifier.testTag("playlist_back_button")
+                )
+                CircleIconButton(
+                    icon = Icons.Rounded.DeleteOutline,
+                    contentDescription = "Удалить плейлист",
                     onClick = onDeletePlaylist,
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .testTag("delete_playlist_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.DeleteOutline,
-                        contentDescription = "Удалить плейлист",
-                        tint = TextMuted
-                    )
-                }
+                    modifier = Modifier.testTag("delete_playlist_button")
+                )
             }
         }
 
         item {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
+            Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                 PlaylistMosaicCover(
-                    tracks = playlistWithTracks.tracks,
+                    tracks = tracks,
                     modifier = Modifier
-                        .size(188.dp)
-                        .clip(RoundedCornerShape(10.dp))
+                        .size(200.dp)
+                        .clip(RoundedCornerShape(24.dp))
                 )
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(18.dp))
                 Text(
                     text = playlistWithTracks.playlist.name,
                     style = MaterialTheme.typography.headlineMedium,
-                    color = TextPrimary
+                    color = TextPrimary,
+                    textAlign = TextAlign.Center
                 )
                 if (playlistWithTracks.playlist.description.isNotBlank()) {
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
                         text = playlistWithTracks.playlist.description,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = TextSecondary
+                        color = TextSecondary,
+                        textAlign = TextAlign.Center
                     )
                 }
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(8.dp))
+                DotLabel(
+                    text = "${pluralTracks(tracks.size)} · ${formatTotalDuration(tracks.sumOf { it.durationMs })}"
+                )
+                Spacer(modifier = Modifier.height(18.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Button(
+                    RedPillButton(
+                        text = "Слушать",
+                        icon = Icons.Rounded.PlayArrow,
                         onClick = onPlayAll,
-                        enabled = playlistWithTracks.tracks.isNotEmpty(),
-                        shape = RoundedCornerShape(8.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = TextPrimary,
-                            contentColor = OledBlack
-                        ),
+                        enabled = tracks.isNotEmpty(),
                         modifier = Modifier
                             .weight(1f)
                             .testTag("playlist_play_all_button")
-                    ) {
-                        Icon(Icons.Rounded.PlayArrow, contentDescription = null)
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Слушать")
-                    }
-                    OutlinedButton(
+                    )
+                    CircleIconButton(
+                        icon = Icons.Rounded.Shuffle,
+                        contentDescription = "Перемешать",
                         onClick = onShuffle,
-                        enabled = playlistWithTracks.tracks.isNotEmpty(),
-                        shape = RoundedCornerShape(8.dp),
-                        border = BorderStroke(0.8.dp, HairlineBorder),
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            containerColor = GraphiteCard,
-                            contentColor = TextPrimary
-                        ),
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("playlist_shuffle_button")
-                    ) {
-                        Icon(Icons.Rounded.Shuffle, contentDescription = null, tint = SignalAccent)
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Микс")
-                    }
+                        enabled = tracks.isNotEmpty(),
+                        size = 52.dp,
+                        modifier = Modifier.testTag("playlist_shuffle_button")
+                    )
                 }
                 Spacer(modifier = Modifier.height(18.dp))
             }
-            HorizontalDivider(thickness = 0.5.dp, color = HairlineSubtle)
         }
 
-        if (playlistWithTracks.tracks.isEmpty()) {
+        if (tracks.isEmpty()) {
             item {
                 Text(
                     text = "Плейлист пуст. Добавьте треки через меню «⋯» в медиатеке.",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = TextMuted,
-                    modifier = Modifier.padding(20.dp)
+                    color = TextSecondary,
+                    modifier = Modifier.padding(4.dp)
                 )
             }
         } else {
-            items(playlistWithTracks.tracks, key = { it.id }) { track ->
-                val isCurrent = track.id == currentTrackId
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { onTrackClick(track) }
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(start = 20.dp, end = 8.dp, top = 11.dp, bottom = 11.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
-                        AlbumArtwork(
-                            track = track,
-                            shape = RoundedCornerShape(8.dp),
-                            modifier = Modifier.size(48.dp)
-                        )
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = track.title,
-                                style = MaterialTheme.typography.titleMedium,
-                                color = if (isCurrent) SignalAccent else TextPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = "${track.artist} · ${formatDuration(track.durationMs)}",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = TextSecondary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        IconButton(
-                            onClick = { onRemoveTrack(track) },
-                            modifier = Modifier.minimumInteractiveComponentSize()
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.RemoveCircleOutline,
-                                contentDescription = "Убрать из плейлиста",
-                                tint = TextMuted
-                            )
-                        }
-                    }
-                    HorizontalDivider(
-                        thickness = 0.5.dp,
-                        color = HairlineSubtle,
-                        modifier = Modifier.padding(start = 82.dp, end = 20.dp)
-                    )
-                }
+            itemsIndexed(tracks, key = { _, track -> track.id }) { index, track ->
+                PlaylistTrackRow(
+                    track = track,
+                    isCurrent = track.id == currentTrackId,
+                    shape = groupedRowShape(index, tracks.size),
+                    onClick = { onTrackClick(track) },
+                    onRemove = { onRemoveTrack(track) }
+                )
             }
+        }
+    }
+}
+
+@Composable
+private fun PlaylistTrackRow(
+    track: TrackEntity,
+    isCurrent: Boolean,
+    shape: Shape,
+    onClick: () -> Unit,
+    onRemove: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = TileGap)
+            .clip(shape)
+            .background(if (isCurrent) GraphiteElevated else GraphiteCard)
+            .clickable(onClick = onClick)
+            .padding(start = 12.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        AlbumArtwork(
+            track = track,
+            shape = RoundedCornerShape(8.dp),
+            modifier = Modifier.size(48.dp)
+        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = track.title,
+                style = MaterialTheme.typography.titleMedium,
+                color = TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = "${track.artist} · ${formatDuration(track.durationMs)}",
+                style = MaterialTheme.typography.bodyMedium,
+                color = TextSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        if (isCurrent) {
+            Box(
+                modifier = Modifier
+                    .size(8.dp)
+                    .clip(CircleShape)
+                    .background(SignalAccent)
+            )
+        }
+        IconButton(onClick = onRemove) {
+            Icon(
+                imageVector = Icons.Rounded.RemoveCircleOutline,
+                contentDescription = "Убрать из плейлиста",
+                tint = TextMuted
+            )
         }
     }
 }

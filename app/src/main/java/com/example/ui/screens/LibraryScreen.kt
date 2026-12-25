@@ -2,15 +2,9 @@ package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,20 +15,21 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.CheckBox
-import androidx.compose.material.icons.rounded.CheckBoxOutlineBlank
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
@@ -44,23 +39,22 @@ import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -68,26 +62,37 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.local.TrackEntity
 import com.example.ui.components.AlbumArtwork
+import com.example.ui.components.CircleIconButton
+import com.example.ui.components.DotLabel
+import com.example.ui.components.NothingTile
+import com.example.ui.components.RedPillButton
+import com.example.ui.components.TileGap
 import com.example.ui.components.formatDuration
+import com.example.ui.components.formatTotalDuration
+import com.example.ui.components.groupedRowShape
+import com.example.ui.components.rememberWavePhase
 import com.example.ui.theme.GraphiteCard
 import com.example.ui.theme.GraphiteElevated
-import com.example.ui.theme.HairlineBorder
-import com.example.ui.theme.HairlineSubtle
-import com.example.ui.theme.ObsidianSurface
 import com.example.ui.theme.OledBlack
 import com.example.ui.theme.SignalAccent
+import com.example.ui.theme.SignalAccentText
 import com.example.ui.theme.SignalGreen
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.viewmodel.LibraryFilter
 import com.example.ui.viewmodel.PlayerUiState
+import kotlin.math.roundToInt
+import kotlin.math.sin
 
 @Composable
 fun LibraryScreen(
@@ -112,9 +117,7 @@ fun LibraryScreen(
     modifier: Modifier = Modifier
 ) {
     var searchExpanded by rememberSaveable { mutableStateOf(false) }
-    val totalDurationMs = remember(uiState.allTracks) {
-        uiState.allTracks.sumOf { it.durationMs }
-    }
+    val tracks = uiState.filteredTracks
 
     if (uiState.isSelectionMode) {
         BackHandler(onBack = onClearSelection)
@@ -128,304 +131,102 @@ fun LibraryScreen(
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
                 top = 8.dp,
                 bottom = bottomContentPadding.calculateBottomPadding() +
-                    if (uiState.isSelectionMode) 80.dp else 16.dp
+                    if (uiState.isSelectionMode) 96.dp else 16.dp
             )
         ) {
-            // Editorial Masthead or Selection Mode Header
-            item {
+            item(key = "header") {
                 if (uiState.isSelectionMode) {
                     SelectionModeHeader(
                         selectedCount = uiState.selectedTrackIds.size,
-                        totalCount = uiState.filteredTracks.size,
+                        totalCount = tracks.size,
                         onSelectAll = onSelectAllFiltered,
                         onCancel = onClearSelection
                     )
                 } else {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 20.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "SONORA · ${uiState.allTracks.size} ТРЕКОВ · ${formatDuration(totalDurationMs)}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = TextMuted,
-                                modifier = Modifier.weight(1f),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                // Watched Folders button with live indicator dot
-                                Box {
-                                    IconButton(
-                                        onClick = onOpenWatchedFoldersClick,
-                                        modifier = Modifier
-                                            .minimumInteractiveComponentSize()
-                                            .testTag("watched_folders_button")
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.FolderOpen,
-                                            contentDescription = "Локальные папки с музыкой",
-                                            tint = if (uiState.watchedFolders.isNotEmpty()) SignalAccent else TextSecondary
-                                        )
-                                    }
-                                    if (uiState.watchedFolders.isNotEmpty()) {
-                                        Box(
-                                            modifier = Modifier
-                                                .align(Alignment.TopEnd)
-                                                .padding(top = 10.dp, end = 10.dp)
-                                                .size(7.dp)
-                                                .clip(CircleShape)
-                                                .background(SignalGreen)
-                                        )
-                                    }
-                                }
-
-                                // Batch Select mode button
-                                IconButton(
-                                    onClick = { onEnterSelectionMode(null) },
-                                    modifier = Modifier
-                                        .minimumInteractiveComponentSize()
-                                        .testTag("batch_select_mode_button")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Checklist,
-                                        contentDescription = "Массовое редактирование",
-                                        tint = TextSecondary
-                                    )
-                                }
-
-                                IconButton(
-                                    onClick = {
-                                        searchExpanded = !searchExpanded
-                                        if (!searchExpanded) onSearchChange("")
-                                    },
-                                    modifier = Modifier
-                                        .minimumInteractiveComponentSize()
-                                        .testTag("toggle_search_button")
-                                ) {
-                                    Icon(
-                                        imageVector = if (searchExpanded) Icons.Rounded.Close else Icons.Rounded.Search,
-                                        contentDescription = if (searchExpanded) "Закрыть поиск" else "Поиск",
-                                        tint = if (searchExpanded) SignalAccent else TextSecondary
-                                    )
-                                }
-
-                                IconButton(
-                                    onClick = onImportAudioClick,
-                                    modifier = Modifier
-                                        .minimumInteractiveComponentSize()
-                                        .testTag("import_audio_button")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Add,
-                                        contentDescription = "Добавить файлы",
-                                        tint = TextPrimary
-                                    )
-                                }
-                            }
-                        }
-
-                        Text(
-                            text = "Медиатека",
-                            style = MaterialTheme.typography.displaySmall,
-                            color = TextPrimary
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        LibraryActions(
+                            hasWatchedFolders = uiState.watchedFolders.isNotEmpty(),
+                            searchExpanded = searchExpanded,
+                            onOpenWatchedFoldersClick = onOpenWatchedFoldersClick,
+                            onSelectClick = { onEnterSelectionMode(null) },
+                            onSearchClick = {
+                                searchExpanded = !searchExpanded
+                                if (!searchExpanded) onSearchChange("")
+                            },
+                            onImportAudioClick = onImportAudioClick
                         )
-
                         AnimatedVisibility(visible = searchExpanded || uiState.searchQuery.isNotEmpty()) {
-                            Column {
-                                Spacer(modifier = Modifier.height(12.dp))
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(GraphiteCard)
-                                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Search,
-                                        contentDescription = null,
-                                        tint = TextMuted,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                    Box(modifier = Modifier.weight(1f)) {
-                                        if (uiState.searchQuery.isEmpty()) {
-                                            Text(
-                                                text = "Название, исполнитель или альбом",
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                color = TextMuted
-                                            )
-                                        }
-                                        BasicTextField(
-                                            value = uiState.searchQuery,
-                                            onValueChange = onSearchChange,
-                                            singleLine = true,
-                                            textStyle = MaterialTheme.typography.bodyLarge.copy(color = TextPrimary),
-                                            cursorBrush = SolidColor(SignalAccent),
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .testTag("library_search_input")
-                                        )
-                                    }
-                                    if (uiState.searchQuery.isNotEmpty()) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Close,
-                                            contentDescription = "Очистить",
-                                            tint = TextSecondary,
-                                            modifier = Modifier
-                                                .size(18.dp)
-                                                .clickable { onSearchChange("") }
-                                        )
-                                    }
-                                }
-                            }
+                            SearchField(query = uiState.searchQuery, onSearchChange = onSearchChange)
                         }
-
                         Spacer(modifier = Modifier.height(16.dp))
-
+                        LibraryStats(
+                            allTracks = uiState.allTracks,
+                            onFavoritesClick = { onFilterChange(LibraryFilter.FAVORITES) }
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Button(
+                            RedPillButton(
+                                text = "Слушать",
+                                icon = Icons.Rounded.PlayArrow,
                                 onClick = {
-                                    val first = uiState.filteredTracks.firstOrNull() ?: uiState.allTracks.firstOrNull()
+                                    val first = tracks.firstOrNull() ?: uiState.allTracks.firstOrNull()
                                     if (first != null) onTrackClick(first)
                                 },
                                 enabled = uiState.allTracks.isNotEmpty(),
-                                shape = RoundedCornerShape(8.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = TextPrimary,
-                                    contentColor = OledBlack
-                                ),
-                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 11.dp),
                                 modifier = Modifier
                                     .weight(1f)
                                     .testTag("play_all_button")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.PlayArrow,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Слушать", style = MaterialTheme.typography.labelLarge)
-                            }
-
-                            OutlinedButton(
+                            )
+                            CircleIconButton(
+                                icon = Icons.Rounded.Shuffle,
+                                contentDescription = "Перемешать",
                                 onClick = onShuffleAllClick,
                                 enabled = uiState.allTracks.isNotEmpty(),
-                                shape = RoundedCornerShape(8.dp),
-                                border = BorderStroke(0.8.dp, HairlineBorder),
-                                colors = ButtonDefaults.outlinedButtonColors(
-                                    containerColor = GraphiteCard,
-                                    contentColor = TextPrimary
-                                ),
-                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 11.dp),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("shuffle_all_button")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Shuffle,
-                                    contentDescription = null,
-                                    tint = SignalAccent,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Микс", style = MaterialTheme.typography.labelLarge)
-                            }
+                                size = 52.dp,
+                                modifier = Modifier.testTag("shuffle_all_button")
+                            )
                         }
-
-                        Spacer(modifier = Modifier.height(18.dp))
                     }
                 }
             }
 
-            // Architectural Underline Filter Strip
-            item {
-                Column {
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 20.dp),
-                        horizontalArrangement = Arrangement.spacedBy(22.dp)
-                    ) {
-                        items(LibraryFilter.entries) { filter ->
-                            val selected = uiState.selectedFilter == filter
-                            Column(
-                                modifier = Modifier
-                                    .clickable { onFilterChange(filter) }
-                                    .padding(top = 4.dp)
-                                    .testTag("filter_chip_${filter.name.lowercase()}"),
-                                horizontalAlignment = Alignment.CenterHorizontally
-                            ) {
-                                Text(
-                                    text = filter.label,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = if (selected) TextPrimary else TextMuted,
-                                    modifier = Modifier.padding(bottom = 10.dp)
-                                )
-                                Box(
-                                    modifier = Modifier
-                                        .width(24.dp)
-                                        .height(2.dp)
-                                        .background(if (selected) SignalAccent else OledBlack)
-                                )
-                            }
-                        }
+            item(key = "filters") {
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.padding(top = 16.dp, bottom = 12.dp)
+                ) {
+                    items(LibraryFilter.entries) { filter ->
+                        FilterPill(
+                            label = filter.label,
+                            selected = uiState.selectedFilter == filter,
+                            onClick = { onFilterChange(filter) },
+                            modifier = Modifier.testTag("filter_chip_${filter.name.lowercase()}")
+                        )
                     }
-                    HorizontalDivider(thickness = 0.5.dp, color = HairlineSubtle)
                 }
             }
 
-            if (uiState.filteredTracks.isEmpty() && !uiState.isLoading) {
-                item {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 24.dp, vertical = 48.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Text(
-                            text = if (uiState.selectedFilter == LibraryFilter.FAVORITES) {
-                                "Нет избранных треков"
-                            } else {
-                                "Ничего не найдено"
-                            },
-                            style = MaterialTheme.typography.titleLarge,
-                            color = TextPrimary
-                        )
-                        Text(
-                            text = if (uiState.selectedFilter == LibraryFilter.FAVORITES) {
-                                "Отметьте понравившиеся треки, чтобы они появились в этом разделе."
-                            } else {
-                                "Выберите локальную папку или добавьте аудиофайлы со смартфона."
-                            },
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = TextSecondary
-                        )
-                    }
+            if (tracks.isEmpty() && !uiState.isLoading) {
+                item(key = "empty") {
+                    EmptyLibraryTile(isFavorites = uiState.selectedFilter == LibraryFilter.FAVORITES)
                 }
             } else {
-                items(uiState.filteredTracks, key = { it.id }) { track ->
+                itemsIndexed(tracks, key = { _, track -> track.id }) { index, track ->
                     val isCurrent = uiState.currentTrack?.id == track.id
-                    val isSelected = track.id in uiState.selectedTrackIds
                     TrackRowItem(
                         track = track,
+                        shape = groupedRowShape(index, tracks.size),
                         isCurrent = isCurrent,
                         isPlaying = isCurrent && uiState.playback.isPlaying,
                         isSelectionMode = uiState.isSelectionMode,
-                        isSelected = isSelected,
+                        isSelected = track.id in uiState.selectedTrackIds,
                         onClick = {
                             if (uiState.isSelectionMode) {
                                 onToggleTrackSelection(track.id)
@@ -461,29 +262,30 @@ fun LibraryScreen(
                 )
         ) {
             Surface(
-                shape = RoundedCornerShape(10.dp),
+                shape = CircleShape,
                 color = GraphiteElevated,
-                border = BorderStroke(0.8.dp, HairlineBorder),
-                shadowElevation = 14.dp,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                        .padding(6.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Button(
                         onClick = onOpenBatchEditorClick,
                         enabled = uiState.selectedTrackIds.isNotEmpty(),
-                        shape = RoundedCornerShape(8.dp),
+                        shape = CircleShape,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = TextPrimary,
-                            contentColor = OledBlack
+                            contentColor = OledBlack,
+                            disabledContainerColor = GraphiteCard,
+                            disabledContentColor = TextMuted
                         ),
                         modifier = Modifier
                             .weight(1f)
+                            .heightIn(min = 48.dp)
                             .testTag("open_batch_editor_button")
                     ) {
                         Icon(
@@ -492,25 +294,197 @@ fun LibraryScreen(
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Теги (${uiState.selectedTrackIds.size})")
+                        Text("Изменить теги (${uiState.selectedTrackIds.size})")
                     }
 
-                    IconButton(
+                    CircleIconButton(
+                        icon = Icons.Rounded.DeleteOutline,
+                        contentDescription = "Удалить выбранные",
                         onClick = onDeleteSelectedClick,
                         enabled = uiState.selectedTrackIds.isNotEmpty(),
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .testTag("batch_delete_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.DeleteOutline,
-                            contentDescription = "Удалить выбранные",
-                            tint = SignalAccent
-                        )
-                    }
+                        modifier = Modifier.testTag("batch_delete_button")
+                    )
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun LibraryActions(
+    hasWatchedFolders: Boolean,
+    searchExpanded: Boolean,
+    onOpenWatchedFoldersClick: () -> Unit,
+    onSelectClick: () -> Unit,
+    onSearchClick: () -> Unit,
+    onImportAudioClick: () -> Unit
+) {
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        CircleIconButton(
+            icon = if (searchExpanded) Icons.Rounded.Close else Icons.Rounded.Search,
+            contentDescription = if (searchExpanded) "Закрыть поиск" else "Поиск",
+            onClick = onSearchClick,
+            selected = searchExpanded,
+            modifier = Modifier.testTag("toggle_search_button")
+        )
+        Box {
+            CircleIconButton(
+                icon = Icons.Rounded.FolderOpen,
+                contentDescription = "Локальные папки с музыкой",
+                onClick = onOpenWatchedFoldersClick,
+                modifier = Modifier.testTag("watched_folders_button")
+            )
+            if (hasWatchedFolders) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(SignalGreen)
+                )
+            }
+        }
+        CircleIconButton(
+            icon = Icons.Rounded.Checklist,
+            contentDescription = "Выбрать несколько треков",
+            onClick = onSelectClick,
+            modifier = Modifier.testTag("batch_select_mode_button")
+        )
+        Spacer(modifier = Modifier.weight(1f))
+        CircleIconButton(
+            icon = Icons.Rounded.Add,
+            contentDescription = "Добавить файлы",
+            onClick = onImportAudioClick,
+            modifier = Modifier.testTag("import_audio_button")
+        )
+    }
+}
+
+@Composable
+private fun SearchField(query: String, onSearchChange: (String) -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 12.dp)
+            .clip(CircleShape)
+            .background(GraphiteCard)
+            .padding(start = 18.dp, end = 6.dp)
+            .height(48.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Box(modifier = Modifier.weight(1f)) {
+            if (query.isEmpty()) {
+                Text(
+                    text = "Название, исполнитель или альбом",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = TextMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            BasicTextField(
+                value = query,
+                onValueChange = onSearchChange,
+                singleLine = true,
+                textStyle = MaterialTheme.typography.bodyLarge.copy(color = TextPrimary),
+                cursorBrush = SolidColor(SignalAccent),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("library_search_input")
+            )
+        }
+        if (query.isNotEmpty()) {
+            CircleIconButton(
+                icon = Icons.Rounded.Close,
+                contentDescription = "Очистить",
+                onClick = { onSearchChange("") },
+                size = 36.dp,
+                iconSize = 18.dp,
+                container = GraphiteElevated
+            )
+        }
+    }
+}
+
+@Composable
+private fun LibraryStats(allTracks: List<TrackEntity>, onFavoritesClick: () -> Unit) {
+    val totalDurationMs = remember(allTracks) { allTracks.sumOf { it.durationMs } }
+    val favorites = remember(allTracks) { allTracks.count { it.isFavorite } }
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(TileGap)) {
+        StatTile(
+            title = "Треки",
+            status = formatTotalDuration(totalDurationMs),
+            value = allTracks.size,
+            modifier = Modifier.weight(1f)
+        )
+        StatTile(
+            title = "Избранное",
+            status = if (favorites == 0) "Пока пусто" else "Показать",
+            value = favorites,
+            onClick = onFavoritesClick,
+            modifier = Modifier.weight(1f)
+        )
+    }
+}
+
+@Composable
+private fun StatTile(
+    title: String,
+    status: String,
+    value: Int,
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null
+) {
+    NothingTile(modifier = modifier, onClick = onClick) {
+        Text(text = title, style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+        Text(text = status, style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
+        Spacer(modifier = Modifier.height(14.dp))
+        DotLabel(text = value.toString().padStart(2, '0'), color = TextPrimary, size = 48)
+    }
+}
+
+@Composable
+private fun FilterPill(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        selected = selected,
+        onClick = onClick,
+        shape = CircleShape,
+        color = if (selected) TextPrimary else GraphiteCard,
+        contentColor = if (selected) OledBlack else TextSecondary,
+        modifier = modifier
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+        )
+    }
+}
+
+@Composable
+private fun EmptyLibraryTile(isFavorites: Boolean) {
+    NothingTile(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(20.dp)) {
+        Text(
+            text = if (isFavorites) "Нет избранных треков" else "Ничего не найдено",
+            style = MaterialTheme.typography.headlineSmall,
+            color = TextPrimary
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = if (isFavorites) {
+                "Нажмите на сердце у трека, и он появится здесь."
+            } else {
+                "Выберите папку с музыкой или добавьте файлы кнопкой «+»."
+            },
+            style = MaterialTheme.typography.bodyMedium,
+            color = TextSecondary
+        )
     }
 }
 
@@ -521,44 +495,29 @@ private fun SelectionModeHeader(
     onSelectAll: () -> Unit,
     onCancel: () -> Unit
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(ObsidianSurface)
-            .padding(horizontal = 16.dp, vertical = 12.dp)
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(
-                    onClick = onCancel,
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .testTag("cancel_selection_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Close,
-                        contentDescription = "Выйти из выбора",
-                        tint = TextPrimary
-                    )
-                }
-                Text(
-                    text = "Выбрано: $selectedCount / $totalCount",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = TextPrimary
-                )
-            }
-
-            TextButton(
-                onClick = onSelectAll,
-                modifier = Modifier.testTag("select_all_tracks_button")
-            ) {
-                Text("Выбрать все", color = SignalAccent)
-            }
-        }
+        CircleIconButton(
+            icon = Icons.Rounded.Close,
+            contentDescription = "Выйти из выбора",
+            onClick = onCancel,
+            modifier = Modifier.testTag("cancel_selection_button")
+        )
+        DotLabel(
+            text = "Выбрано $selectedCount/$totalCount",
+            color = TextPrimary,
+            size = 20,
+            modifier = Modifier.weight(1f)
+        )
+        FilterPill(
+            label = "Выбрать все",
+            selected = totalCount > 0 && selectedCount == totalCount,
+            onClick = onSelectAll,
+            modifier = Modifier.testTag("select_all_tracks_button")
+        )
     }
 }
 
@@ -566,6 +525,7 @@ private fun SelectionModeHeader(
 @Composable
 private fun TrackRowItem(
     track: TrackEntity,
+    shape: Shape,
     isCurrent: Boolean,
     isPlaying: Boolean,
     isSelectionMode: Boolean,
@@ -579,205 +539,170 @@ private fun TrackRowItem(
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
 
-    Column(
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(
-                when {
-                    isSelected -> GraphiteElevated.copy(alpha = 0.7f)
-                    isCurrent -> GraphiteCard.copy(alpha = 0.55f)
-                    else -> OledBlack
-                }
-            )
+            .padding(bottom = TileGap)
+            .clip(shape)
+            .background(if (isSelected || (isCurrent && !isSelectionMode)) GraphiteElevated else GraphiteCard)
             .combinedClickable(
                 onClick = onClick,
                 onLongClick = onLongClick
             )
             .testTag("track_card_${track.id}")
+            .padding(start = 12.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 20.dp, end = 8.dp, top = 11.dp, bottom = 11.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            if (isSelectionMode) {
-                Icon(
-                    imageVector = if (isSelected) Icons.Rounded.CheckBox else Icons.Rounded.CheckBoxOutlineBlank,
-                    contentDescription = if (isSelected) "Выбрано" else "Не выбрано",
-                    tint = if (isSelected) SignalAccent else TextMuted,
-                    modifier = Modifier.size(22.dp)
-                )
-            }
+        if (isSelectionMode) {
+            Icon(
+                imageVector = if (isSelected) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
+                contentDescription = if (isSelected) "Выбрано" else "Не выбрано",
+                tint = if (isSelected) TextPrimary else TextMuted,
+                modifier = Modifier.size(24.dp)
+            )
+        }
 
-            Box(modifier = Modifier.size(50.dp)) {
-                AlbumArtwork(
-                    track = track,
-                    shape = RoundedCornerShape(8.dp),
-                    modifier = Modifier.fillMaxSize()
-                )
-                if (isCurrent && !isSelectionMode) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(OledBlack.copy(alpha = 0.55f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        SignalEqIndicator(isPlaying = isPlaying)
-                    }
-                }
-            }
-
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(3.dp)
-            ) {
-                Text(
-                    text = track.title,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = if (isCurrent) SignalAccent else TextPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = "${track.artist} · ${track.formatLabel} · ${formatDuration(track.durationMs)}",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = TextSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-
-            if (!isSelectionMode) {
-                IconButton(
-                    onClick = onToggleFavorite,
+        Box(modifier = Modifier.size(50.dp)) {
+            AlbumArtwork(
+                track = track,
+                shape = RoundedCornerShape(8.dp),
+                modifier = Modifier.fillMaxSize()
+            )
+            if (isCurrent && !isSelectionMode) {
+                Box(
                     modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .testTag("favorite_button_${track.id}")
+                        .fillMaxSize()
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(OledBlack.copy(alpha = 0.55f)),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                        imageVector = if (track.isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                        contentDescription = if (track.isFavorite) "Убрать из избранного" else "В избранное",
-                        tint = if (track.isFavorite) SignalAccent else TextMuted,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-
-                Box {
-                    IconButton(
-                        onClick = { menuExpanded = true },
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .testTag("track_menu_button_${track.id}")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.MoreHoriz,
-                            contentDescription = "Действия",
-                            tint = TextMuted
-                        )
-                    }
-                    DropdownMenu(
-                        expanded = menuExpanded,
-                        onDismissRequest = { menuExpanded = false },
-                        containerColor = GraphiteElevated
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text("Редактировать теги ID3", color = TextPrimary) },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Rounded.Edit,
-                                    contentDescription = null,
-                                    tint = SignalAccent
-                                )
-                            },
-                            onClick = {
-                                menuExpanded = false
-                                onEditMetadata()
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Добавить в плейлист", color = TextPrimary) },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Rounded.PlaylistAdd,
-                                    contentDescription = null,
-                                    tint = TextPrimary
-                                )
-                            },
-                            onClick = {
-                                menuExpanded = false
-                                onAddToPlaylist()
-                            }
-                        )
-                        if (track.isDeviceTrack) {
-                            DropdownMenuItem(
-                                text = { Text("Удалить", color = SignalAccent) },
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = Icons.Rounded.DeleteOutline,
-                                        contentDescription = null,
-                                        tint = SignalAccent
-                                    )
-                                },
-                                onClick = {
-                                    menuExpanded = false
-                                    onDeleteTrack()
-                                }
-                            )
-                        }
-                    }
+                    PlayingIndicator(isPlaying = isPlaying)
                 }
             }
         }
 
-        HorizontalDivider(
-            thickness = 0.5.dp,
-            color = HairlineSubtle,
-            modifier = Modifier.padding(start = 84.dp, end = 20.dp)
-        )
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                text = track.title,
+                style = MaterialTheme.typography.titleMedium,
+                color = TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = "${track.artist} · ${track.formatLabel} · ${formatDuration(track.durationMs)}",
+                style = MaterialTheme.typography.bodyMedium,
+                color = TextSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+
+        if (!isSelectionMode) {
+            IconButton(
+                onClick = onToggleFavorite,
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .testTag("favorite_button_${track.id}")
+            ) {
+                Icon(
+                    imageVector = if (track.isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                    contentDescription = if (track.isFavorite) "Убрать из избранного" else "В избранное",
+                    tint = if (track.isFavorite) TextPrimary else TextMuted,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+
+            Box {
+                IconButton(
+                    onClick = { menuExpanded = true },
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("track_menu_button_${track.id}")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.MoreHoriz,
+                        contentDescription = "Действия",
+                        tint = TextMuted
+                    )
+                }
+                DropdownMenu(
+                    expanded = menuExpanded,
+                    onDismissRequest = { menuExpanded = false },
+                    shape = RoundedCornerShape(20.dp),
+                    containerColor = GraphiteElevated
+                ) {
+                    DropdownMenuItem(
+                        text = { Text("Редактировать теги ID3", color = TextPrimary) },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Rounded.Edit,
+                                contentDescription = null,
+                                tint = TextPrimary
+                            )
+                        },
+                        onClick = {
+                            menuExpanded = false
+                            onEditMetadata()
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Добавить в плейлист", color = TextPrimary) },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.PlaylistAdd,
+                                contentDescription = null,
+                                tint = TextPrimary
+                            )
+                        },
+                        onClick = {
+                            menuExpanded = false
+                            onAddToPlaylist()
+                        }
+                    )
+                    if (track.isDeviceTrack) {
+                        DropdownMenuItem(
+                            text = { Text("Удалить", color = SignalAccentText) },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Rounded.DeleteOutline,
+                                    contentDescription = null,
+                                    tint = SignalAccentText
+                                )
+                            },
+                            onClick = {
+                                menuExpanded = false
+                                onDeleteTrack()
+                            }
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 
+/** Three columns of dots that move while the track plays. */
 @Composable
-private fun SignalEqIndicator(isPlaying: Boolean) {
-    val transition = rememberInfiniteTransition(label = "signal_bars")
-    val b1 by transition.animateFloat(
-        initialValue = 0.25f,
-        targetValue = 1.0f,
-        animationSpec = infiniteRepeatable(tween(400), RepeatMode.Reverse),
-        label = "b1"
-    )
-    val b2 by transition.animateFloat(
-        initialValue = 0.9f,
-        targetValue = 0.25f,
-        animationSpec = infiniteRepeatable(tween(320), RepeatMode.Reverse),
-        label = "b2"
-    )
-    val b3 by transition.animateFloat(
-        initialValue = 0.4f,
-        targetValue = 0.95f,
-        animationSpec = infiniteRepeatable(tween(460), RepeatMode.Reverse),
-        label = "b3"
-    )
-
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(2.5.dp),
-        verticalAlignment = Alignment.Bottom,
-        modifier = Modifier.height(16.dp)
-    ) {
-        listOf(
-            if (isPlaying) b1 else 0.4f,
-            if (isPlaying) b2 else 0.7f,
-            if (isPlaying) b3 else 0.5f
-        ).forEach { frac ->
-            Box(
-                modifier = Modifier
-                    .width(2.5.dp)
-                    .height((16f * frac).dp)
-                    .background(SignalAccent)
-            )
+private fun PlayingIndicator(isPlaying: Boolean) {
+    val wavePhase = if (isPlaying) rememberWavePhase(1200) else remember { mutableFloatStateOf(0f) }
+    Canvas(modifier = Modifier.size(20.dp)) {
+        val phase = wavePhase.value
+        val step = size.width / 4
+        for (column in 0 until 3) {
+            val level = if (isPlaying) 0.5f + 0.5f * sin(phase + column * 2.1f) else 0f
+            val lit = 1 + (level * 3f).roundToInt()
+            for (row in 0 until lit) {
+                drawCircle(
+                    color = SignalAccentText,
+                    radius = step * 0.36f,
+                    center = Offset((column + 1f) * step, size.height - (row + 0.5f) * step)
+                )
+            }
         }
     }
 }

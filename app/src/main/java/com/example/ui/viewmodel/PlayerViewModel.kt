@@ -2,11 +2,9 @@ package com.example.ui.viewmodel
 
 import android.app.Application
 import android.net.Uri
-import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.SonoraAppContainer
-import com.example.audio.ArtworkPaletteExtractor
 import com.example.audio.DspHardwareInfo
 import com.example.audio.EqPreset
 import com.example.audio.Id3TagPayload
@@ -17,7 +15,7 @@ import com.example.data.local.WatchedFolderEntity
 import com.example.data.repository.BatchMetadataEdit
 import com.example.playback.PlaybackControllerManager
 import com.example.playback.PlaybackSnapshot
-import com.example.ui.theme.GraphiteElevated
+import com.example.ui.components.pluralTracks
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -50,7 +48,6 @@ data class PlayerUiState(
     val watchedFolders: List<WatchedFolderEntity> = emptyList(),
     val activeQueue: List<TrackEntity> = emptyList(),
     val currentTrack: TrackEntity? = null,
-    val ambientTint: Color = GraphiteElevated,
     val playback: PlaybackSnapshot = PlaybackSnapshot(),
     val dspSettings: DspSettings = DspSettings(),
     val dspHardware: DspHardwareInfo = DspHardwareInfo(),
@@ -73,7 +70,6 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private val _selectedFilter = MutableStateFlow(LibraryFilter.ALL)
     private val _activeQueue = MutableStateFlow<List<TrackEntity>>(emptyList())
     private val _selectedTrackUri = MutableStateFlow<String?>(null)
-    private val _accentColor = MutableStateFlow(GraphiteElevated)
     private val _selectedTrackIds = MutableStateFlow<Set<Long>>(emptySet())
     private val _isSelectionMode = MutableStateFlow(false)
     private val _isSyncingFolders = MutableStateFlow(false)
@@ -94,7 +90,6 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 val track = uiState.value.allTracks.find { it.uriString == uri }
                 if (track != null) {
                     repository.markPlayed(track.id)
-                    updateAccentForTrack(track)
                 }
             }
         }
@@ -129,11 +124,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private val metaStateFlow = combine(
         _activeQueue,
         _selectedTrackUri,
-        _accentColor,
         _sleepTimerRemainingSec,
         _statusBanner
-    ) { queue, selectedUri, accent, sleepSec, banner ->
-        MetaHolder(queue, selectedUri, accent, sleepSec, banner)
+    ) { queue, selectedUri, sleepSec, banner ->
+        MetaHolder(queue, selectedUri, sleepSec, banner)
     }
 
     private val selectionFlow = combine(
@@ -179,7 +173,6 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             watchedFolders = sel.watchedFolders,
             activeQueue = effectiveQueue,
             currentTrack = currentTrack,
-            ambientTint = meta.accentColor,
             playback = playback,
             dspSettings = dspSettings,
             dspHardware = dspHardware,
@@ -223,15 +216,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             repository.allTracks.collect { tracks ->
                 if (_selectedTrackUri.value == null && tracks.isNotEmpty()) {
                     _selectedTrackUri.value = tracks.first().uriString
-                    updateAccentForTrack(tracks.first())
                 }
             }
-        }
-    }
-
-    private fun updateAccentForTrack(track: TrackEntity) {
-        viewModelScope.launch {
-            _accentColor.value = ArtworkPaletteExtractor.extractAmbientTint(getApplication(), track)
         }
     }
 
@@ -264,7 +250,6 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         val startIndex = targetQueue.indexOfFirst { it.id == track.id }.coerceAtLeast(0)
         _activeQueue.value = targetQueue
         _selectedTrackUri.value = track.uriString
-        updateAccentForTrack(track)
         playbackController.playQueue(targetQueue, startIndex, autoPlay = true)
     }
 
@@ -274,7 +259,6 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         val shuffled = list.shuffled()
         _activeQueue.value = shuffled
         _selectedTrackUri.value = shuffled.first().uriString
-        updateAccentForTrack(shuffled.first())
         viewModelScope.launch { repository.setShuffle(true) }
         playbackController.playQueue(shuffled, 0, autoPlay = true)
     }
@@ -364,7 +348,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                     _statusBanner.value = "Синхронизация папок: +$added / -$removed"
                 }
             }
-            _statusBanner.value = "Папка «${summary.folderName}»: найдено ${summary.totalCount} треков"
+            _statusBanner.value = "Папка «${summary.folderName}»: найдено ${pluralTracks(summary.totalCount)}"
         }
     }
 
@@ -443,11 +427,6 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 newCoverUri = newCoverUri,
                 resetCoverToDefault = resetCoverToDefault
             )
-            res.updatedTracks.firstOrNull()?.let { updated ->
-                if (uiState.value.currentTrack?.id == updated.id) {
-                    updateAccentForTrack(updated)
-                }
-            }
             _statusBanner.value = if (res.id3FilesWritten > 0) {
                 "Теги ID3v2.3 записаны в файл"
             } else {
@@ -463,9 +442,6 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         if (tracks.isEmpty()) return
         viewModelScope.launch {
             val res = repository.batchUpdateMetadata(tracks, edit)
-            uiState.value.currentTrack?.let { cur ->
-                res.updatedTracks.find { it.id == cur.id }?.let { updateAccentForTrack(it) }
-            }
             clearSelectionMode()
             _statusBanner.value = if (res.id3FilesWritten > 0) {
                 "Обновлено треков: ${res.updatedTracks.size} (ID3v2.3 в ${res.id3FilesWritten} файлах)"
@@ -560,7 +536,6 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private data class MetaHolder(
         val queue: List<TrackEntity>,
         val selectedUri: String?,
-        val accentColor: Color,
         val sleepRemainingSec: Int?,
         val banner: String?
     )
