@@ -3,6 +3,7 @@ package com.example.playback
 import android.app.PendingIntent
 import android.content.Intent
 import android.os.Bundle
+import android.os.PowerManager
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -20,6 +21,8 @@ import com.example.R
 import com.example.SonoraAppContainer
 import com.example.data.local.TrackEntity
 import com.example.data.repository.MusicRepository
+import com.example.widget.SonoraWidgets
+import com.example.widget.WidgetArt
 import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
@@ -27,9 +30,12 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
@@ -40,6 +46,7 @@ class SonoraPlaybackService : MediaSessionService() {
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val currentMediaId = MutableStateFlow<String?>(null)
+    private val isPlaying = MutableStateFlow(false)
     private val shuffleEnabled = MutableStateFlow(false)
     private var currentTrack: TrackEntity? = null
     private lateinit var repository: MusicRepository
@@ -73,6 +80,20 @@ class SonoraPlaybackService : MediaSessionService() {
             override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
                 shuffleEnabled.value = shuffleModeEnabled
             }
+
+            override fun onIsPlayingChanged(playing: Boolean) {
+                isPlaying.value = playing
+            }
+
+            override fun onPositionDiscontinuity(
+                oldPosition: Player.PositionInfo,
+                newPosition: Player.PositionInfo,
+                reason: Int
+            ) {
+                if (reason == Player.DISCONTINUITY_REASON_SEEK) {
+                    serviceScope.launch { publishToWidgets(player) }
+                }
+            }
         })
 
         if (player.audioSessionId != C.AUDIO_SESSION_ID_UNSET) {
@@ -96,7 +117,57 @@ class SonoraPlaybackService : MediaSessionService() {
             .setMediaButtonPreferences(notificationButtons(isFavorite = false, isShuffled = false))
             .build()
         mediaSession = session
+        restoreSettings(player)
         keepNotificationButtonsUpdated(session)
+        keepWidgetsUpdated(player)
+    }
+
+    /** The app does this too, but a widget can start playback while the app is closed. */
+    private fun restoreSettings(player: Player) {
+        serviceScope.launch {
+            val settings = repository.dspSettings.first()
+            SonoraAppContainer.get(this@SonoraPlaybackService).dspAudioEffectsManager.applySettings(settings)
+            player.shuffleModeEnabled = settings.shuffleEnabled
+            player.repeatMode = exoRepeatMode(settings.repeatMode)
+            player.setPlaybackSpeed(settings.playbackSpeed)
+        }
+    }
+
+    private fun keepWidgetsUpdated(player: Player) {
+        serviceScope.launch {
+            combine(repository.allTracks, currentMediaId, isPlaying) { tracks, mediaId, playing ->
+                // Play statistics change often and are not on the widget.
+                val track = tracks.find { it.uriString == mediaId }?.copy(playCount = 0, lastPlayedAt = 0L)
+                Triple(track, mediaId, playing)
+            }
+                .distinctUntilChanged()
+                .collect { publishToWidgets(player) }
+        }
+        serviceScope.launch {
+            val powerManager = getSystemService(PowerManager::class.java)
+            isPlaying.collectLatest { playing ->
+                var shownColumn = -1
+                while (playing) {
+                    // One step of the dotted waveform is a few seconds, so redraw only when it moves.
+                    val column = WidgetArt.playheadColumn(player.currentPosition, player.duration)
+                    if (column != shownColumn && powerManager.isInteractive) {
+                        shownColumn = column
+                        publishToWidgets(player)
+                    }
+                    delay(1000L)
+                }
+            }
+        }
+    }
+
+    private suspend fun publishToWidgets(player: Player) {
+        SonoraWidgets.live = SonoraWidgets.Live(
+            mediaId = player.currentMediaItem?.mediaId,
+            isPlaying = player.isPlaying,
+            positionMs = player.currentPosition,
+            durationMs = player.duration
+        )
+        SonoraWidgets.refresh(this)
     }
 
     /** The heart and shuffle buttons follow changes made in the app, not only in the notification. */
@@ -193,6 +264,8 @@ class SonoraPlaybackService : MediaSessionService() {
 
     override fun onDestroy() {
         serviceScope.cancel()
+        SonoraWidgets.live = null
+        SonoraWidgets.refreshInBackground(this)
         SonoraAppContainer.get(this).dspAudioEffectsManager.releaseEffects()
         mediaSession?.run {
             player.release()

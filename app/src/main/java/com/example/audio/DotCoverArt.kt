@@ -45,15 +45,7 @@ object DotCoverArt {
     /** The real cover of the track as dot sizes, or null when the track has no readable cover. */
     suspend fun sampleArtwork(context: Context, track: TrackEntity, grid: Int = ARTWORK_GRID): FloatArray? =
         withContext(Dispatchers.IO) {
-            val source = decodeArtwork(context, track) ?: return@withContext null
-            val side = min(source.width, source.height)
-            val square = Bitmap.createBitmap(
-                source,
-                (source.width - side) / 2,
-                (source.height - side) / 2,
-                side,
-                side
-            )
+            val square = loadSquareCover(context, track, grid * 4) ?: return@withContext null
             val small = Bitmap.createScaledBitmap(square, grid, grid, true)
             val pixels = IntArray(grid * grid)
             small.getPixels(pixels, 0, grid, 0, 0, grid, grid)
@@ -105,8 +97,26 @@ object DotCoverArt {
 
     fun dotRadius(level: Float, step: Float): Float = step * 0.46f * sqrt(level)
 
-    private fun decodeArtwork(context: Context, track: TrackEntity): Bitmap? {
-        val options = BitmapFactory.Options().apply { inSampleSize = 4 }
+    /** The middle square of the track's cover scaled to [sizePx], or null without a readable cover. */
+    fun loadSquareCover(context: Context, track: TrackEntity, sizePx: Int): Bitmap? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        decodeArtwork(context, track, bounds)
+        val shortSide = min(bounds.outWidth, bounds.outHeight)
+        if (shortSide <= 0) return null
+
+        var sampleSize = 1
+        while (shortSide / (sampleSize * 2) >= sizePx) sampleSize *= 2
+        val options = BitmapFactory.Options().apply {
+            inSampleSize = sampleSize
+            inScaled = false
+        }
+        val source = decodeArtwork(context, track, options) ?: return null
+        val side = min(source.width, source.height)
+        val square = Bitmap.createBitmap(source, (source.width - side) / 2, (source.height - side) / 2, side, side)
+        return Bitmap.createScaledBitmap(square, sizePx, sizePx, true)
+    }
+
+    private fun decodeArtwork(context: Context, track: TrackEntity, options: BitmapFactory.Options): Bitmap? {
         val filePath = track.artworkFilePath
         val resName = track.artworkResName
         return when {

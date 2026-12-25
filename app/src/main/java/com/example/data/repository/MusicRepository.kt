@@ -212,6 +212,8 @@ class MusicRepository(
         return MetadataSaveResult(updatedTracks, id3Written)
     }
 
+    suspend fun findTrack(uri: String): TrackEntity? = musicDao.getTrackByUri(uri)
+
     suspend fun toggleFavorite(track: TrackEntity) {
         musicDao.setFavorite(track.id, !track.isFavorite)
     }
